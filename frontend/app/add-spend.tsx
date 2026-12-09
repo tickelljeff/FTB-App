@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -164,7 +164,7 @@ export default function AddSpend() {
 }
 
 const useStyles = makeStyles((c) => ({
-  root: { flex: 1, backgroundColor: c.surface },
+  root: { flex: 1, backgroundColor: c.surface, overflow: "hidden" },
   header: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.divider,
@@ -173,9 +173,9 @@ const useStyles = makeStyles((c) => ({
   link: { color: c.info, fontSize: 16 },
   title: { fontSize: 17, fontWeight: "700", color: c.onSurface },
   label: { fontSize: 13, fontWeight: "700", color: c.muted, marginTop: 20, marginBottom: 8, textTransform: "uppercase" },
-  amountRow: { flexDirection: "row", alignItems: "center", backgroundColor: c.surfaceTertiary, borderRadius: 12, paddingHorizontal: 16 },
+  amountRow: { flexDirection: "row", alignItems: "center", backgroundColor: c.surfaceTertiary, borderRadius: 12, paddingHorizontal: 16, overflow: "hidden" },
   dollar: { fontSize: 28, color: c.muted, marginRight: 4 },
-  amount: { flex: 1, fontSize: 32, fontWeight: "700", color: c.onSurface, height: 64 },
+  amount: { flex: 1, minWidth: 0, width: "100%", fontSize: 32, fontWeight: "700", color: c.onSurface, height: 64, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}) },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     height: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: "center",

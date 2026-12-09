@@ -1,0 +1,23 @@
+{
+  "summary": "Frontend-only retest of add-spend layout bug at 390x844 and 360x740. Measured bounding boxes immediately, after 2.5s and after typing '123456.78': spend-amount-input [52-358]/[52-328], save-spend-button & spend-note-input [16-374]/[16-344], labels AMOUNT/CATEGORY/DAY at x=16; documentElement scrollWidth == viewport, scrollX=0, no element with scrollLeft>0. Passes via add-spend-button, category-row-Fuel (Fuel chip preselected) and edit-spend-<id> (Edit spend screen). Orange 75-99% verified: Fuel at $1.00/$1.25 renders rgb(251,146,60)=#FB923C for text and bar. No page errors.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "add-spend", "issues": ["Web default black focus outline shows around autofocused amount TextInput (cosmetic); consider outlineStyle:'none' on web."]},
+      {"screen": "dashboard", "issues": ["#FB923C text on white has ~2.3:1 contrast (below WCAG AA 4.5:1) for the spent amount; acceptable as user asked for lighter orange, but bar is fine while text is hard to read."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": ["Optional: hide web focus outline on amount input", "Optional: consider darker text for warning amount while keeping #FB923C for bar/border"],
+  "critical_code_review_comments": [],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "seed_data_creation": "Created test households via UI (one is UUXA0K, Fuel budget set to 1.25); TEST_layout spend deleted by id. No household delete endpoint, so households remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Household code stored in localStorage key 'household_code' (JSON string). Category budgets via PUT /api/households/{code}/categories/{id} {budget}.",
+  "rca_of_issue": "Fix confirmed: amount TextInput minWidth:0/width 100% + overflow hidden prevents intrinsic-width overflow."
+}
