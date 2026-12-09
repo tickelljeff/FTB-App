@@ -2,7 +2,7 @@ import asyncio
 import random
 import string
 from contextlib import suppress
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Query
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -87,6 +87,7 @@ class Spend(BaseModel):
     category_id: str
     amount: float
     note: str = ""
+    by: str = ""
     date: str  # YYYY-MM-DD (local date of the spend)
     created_at: str = Field(default_factory=now_iso)
 
@@ -95,6 +96,7 @@ class SpendIn(BaseModel):
     category_id: str
     amount: float = Field(gt=0)
     note: str = Field(default="", max_length=100)
+    by: str = Field(default="", max_length=20)
     date: date
 
 
@@ -181,9 +183,44 @@ async def add_spend(code: str, body: SpendIn):
     if not await db.categories.find_one({"household": code, "id": body.category_id}):
         raise HTTPException(400, "Unknown category")
     spend = Spend(household=code, category_id=body.category_id, amount=round(body.amount, 2),
-                  note=body.note.strip(), date=body.date.isoformat())
+                  note=body.note.strip(), by=body.by.strip(), date=body.date.isoformat())
     await db.spends.insert_one(spend.model_dump())
     return spend.model_dump(exclude={"household"})
+
+
+@api_router.put("/households/{code}/spends/{spend_id}")
+async def update_spend(code: str, spend_id: str, body: SpendIn):
+    code = await get_household(code)
+    if not await db.categories.find_one({"household": code, "id": body.category_id}):
+        raise HTTPException(400, "Unknown category")
+    res = await db.spends.update_one({"household": code, "id": spend_id}, {"$set": {
+        "category_id": body.category_id, "amount": round(body.amount, 2), "note": body.note.strip(),
+        "by": body.by.strip(), "date": body.date.isoformat()}})
+    if res.matched_count == 0:
+        raise HTTPException(404, "Spend not found")
+    return {"ok": True}
+
+
+@api_router.get("/households/{code}/history")
+async def history(code: str, current: date, weeks: int = Query(12, ge=1, le=52)):
+    """Past weeks (excluding `current` week start), newest first. Budget = today's category budgets."""
+    code = await get_household(code)
+    first = current - timedelta(weeks=weeks)
+    budget = sum(c.get("budget", 0) for c in await db.categories.find({"household": code}, {"_id": 0}).to_list(200))
+    rows = await db.spends.find(
+        {"household": code, "date": {"$gte": first.isoformat(), "$lt": current.isoformat()}}, {"_id": 0, "date": 1, "amount": 1}
+    ).to_list(10000)
+    spent: dict[str, float] = {}
+    for r in rows:
+        d = date.fromisoformat(r["date"])
+        wk = (d - timedelta(days=d.weekday())).isoformat()
+        spent[wk] = spent.get(wk, 0) + r["amount"]
+    out = []
+    for i in range(1, weeks + 1):
+        wk = (current - timedelta(weeks=i)).isoformat()
+        s = round(spent.get(wk, 0), 2)
+        out.append({"start": wk, "budget": round(budget, 2), "spent": s, "left": round(budget - s, 2)})
+    return out
 
 
 @api_router.delete("/households/{code}/spends/{spend_id}")

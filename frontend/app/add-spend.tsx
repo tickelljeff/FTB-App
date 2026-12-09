@@ -1,14 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { addDays, api, mondayOf, shortDate, WeekData, ymd } from "@/src/api";
-
+import { addDays, api, mondayOf, parseYmd, shortDate, WeekData, ymd } from "@/src/api";
 import { useHousehold } from "@/src/household";
 import { makeStyles, useTheme } from "@/src/theme";
+import { storage } from "@/src/utils/storage";
+
+const NAME_KEY = "my_name";
+
+type EditParams = { id?: string; amount?: string; category_id?: string; note?: string; date?: string; by?: string };
 
 export default function AddSpend() {
   const styles = useStyles();
@@ -23,12 +27,21 @@ export default function AddSpend() {
     queryFn: () => api<WeekData>(`/households/${code}/week?start=${thisWeek}`),
   });
 
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [catId, setCatId] = useState<string | null>(null);
-  const [dayOffset, setDayOffset] = useState(0);
+  const p = useLocalSearchParams<EditParams>();
+  const editing = !!p.id;
+  const today = ymd(new Date());
+  const [amount, setAmount] = useState(p.amount ?? "");
+  const [note, setNote] = useState(p.note ?? "");
+  const [by, setBy] = useState(p.by ?? "");
+  const [catId, setCatId] = useState<string | null>(p.category_id ?? null);
+  const [day, setDay] = useState(p.date ?? today);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  // new spends default "Entered by" to the name last used on this phone
+  useEffect(() => {
+    if (!editing) storage.getItem(NAME_KEY, "").then((n) => setBy((prev) => prev || (n ?? "")));
+  }, [editing]);
 
   const value = parseFloat(amount.replace(",", "."));
   const valid = value > 0 && !!catId;
@@ -37,13 +50,12 @@ export default function AddSpend() {
     setBusy(true);
     setError("");
     try {
-      await api(`/households/${code}/spends`, "POST", {
-        category_id: catId,
-        amount: value,
-        note,
-        date: ymd(addDays(new Date(), -dayOffset)),
-      });
+      const body = { category_id: catId, amount: value, note, by, date: day };
+      if (editing) await api(`/households/${code}/spends/${p.id}`, "PUT", body);
+      else await api(`/households/${code}/spends`, "POST", body);
+      if (by.trim()) storage.setItem(NAME_KEY, by.trim());
       qc.invalidateQueries({ queryKey: ["week", code] });
+      qc.invalidateQueries({ queryKey: ["history", code] });
       router.back();
     } catch (e: any) {
       setError(e.message);
@@ -51,8 +63,9 @@ export default function AddSpend() {
     }
   };
 
-  // only days in the current week (Monday..today)
-  const days = Array.from({ length: ((new Date().getDay() + 6) % 7) + 1 }, (_, i) => i);
+  // days of the spend's week (Monday..Sunday), never later than today
+  const monday = mondayOf(parseYmd(p.date ?? today));
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => ymd(addDays(monday, i))).filter((d) => d <= today);
 
   return (
     <View style={styles.root}>
@@ -60,7 +73,7 @@ export default function AddSpend() {
         <Pressable testID="cancel-spend-button" style={styles.headerBtn} onPress={() => router.back()}>
           <Text style={styles.link}>Cancel</Text>
         </Pressable>
-        <Text style={styles.title}>Add spend</Text>
+        <Text style={styles.title}>{editing ? "Edit spend" : "Add spend"}</Text>
         <View style={styles.headerBtn} />
       </View>
       <KeyboardAwareScrollView
@@ -79,7 +92,7 @@ export default function AddSpend() {
             placeholder="0.00"
             placeholderTextColor={colors.muted}
             keyboardType="decimal-pad"
-            autoFocus
+            autoFocus={!editing}
           />
         </View>
 
@@ -99,21 +112,18 @@ export default function AddSpend() {
 
         <Text style={styles.label}>Day</Text>
         <View style={styles.wrap}>
-          {days.map((d) => {
-            const date = addDays(new Date(), -d);
-            return (
-              <Pressable
-                key={d}
-                testID={`spend-day-${d}`}
-                style={[styles.chip, dayOffset === d && styles.chipOn]}
-                onPress={() => setDayOffset(d)}
-              >
-                <Text style={[styles.chipText, dayOffset === d && styles.chipTextOn]}>
-                  {d === 0 ? "Today" : d === 1 ? "Yesterday" : shortDate(date)}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {days.map((d) => (
+            <Pressable
+              key={d}
+              testID={`spend-day-${d}`}
+              style={[styles.chip, day === d && styles.chipOn]}
+              onPress={() => setDay(d)}
+            >
+              <Text style={[styles.chipText, day === d && styles.chipTextOn]}>
+                {d === today ? "Today" : d === ymd(addDays(new Date(), -1)) ? "Yesterday" : shortDate(parseYmd(d))}
+              </Text>
+            </Pressable>
+          ))}
         </View>
 
         <Text style={styles.label}>Note (optional)</Text>
@@ -127,6 +137,17 @@ export default function AddSpend() {
           maxLength={100}
         />
 
+        <Text style={styles.label}>Entered by</Text>
+        <TextInput
+          testID="spend-by-input"
+          style={styles.input}
+          value={by}
+          onChangeText={setBy}
+          placeholder="Your name"
+          placeholderTextColor={colors.muted}
+          maxLength={20}
+        />
+
         {!!error && <Text testID="spend-error" style={styles.error}>{error}</Text>}
 
         <Pressable
@@ -135,7 +156,7 @@ export default function AddSpend() {
           disabled={!valid || busy}
           onPress={save}
         >
-          <Text style={styles.saveText}>{busy ? "Saving..." : "Save spend"}</Text>
+          <Text style={styles.saveText}>{busy ? "Saving..." : editing ? "Save changes" : "Save spend"}</Text>
         </Pressable>
       </KeyboardAwareScrollView>
     </View>

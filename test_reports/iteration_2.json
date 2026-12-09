@@ -1,0 +1,29 @@
+{
+  "summary": "Iteration 2 tested the 4 new features plus the regression fixes, in one pass. Backend: 13/13 pytest pass, including 4 new tests for PUT spend (400 for unknown category, 404 for missing spend or household, 422 validation, `by` trimmed), GET history (12 rows, newest first, current week left out, spends grouped by Monday, left = current budget minus spent, 422/404 checks). Frontend at 390px: editing a spend opens 'Edit spend' with the amount, category and day filled in. Changing amount 50->65.5 and category Groceries->Fuel, then 'Save changes', updates the row, both category totals and the total spent. The 'Entered by' tag shows on the row, and the next new spend fills in the last name used ('Sam'). New-spend day chips show Mon..today only (7 Dec, Yesterday, Today). History shows 12 rows; the past-week spend made through the API shows $120 spent and $160 left; Done goes back. The share button does not crash (navigator.share is undefined in headless, no page errors). Category rows no longer overflow (scrollWidth 390, rows end at 374). Spend meta with no note shows only the date. No deprecated Expo packages.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Dashboard", "issues": ["History and Share summary buttons are 40px tall, under the 44px minimum touch target (index.tsx:230 styles.action height: 40)"]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_spend_tracker.py", "/app/test_reports/pytest/pytest_results_iter2.xml"],
+  "action_items": [
+    "Optional: set styles.action height to 44 in index.tsx",
+    "Optional: in shareSummary, skip the sms: fallback when the error is an AbortError (user cancelled the share sheet). Right now cancelling on a mobile browser would open the SMS app anyway"
+  ],
+  "critical_code_review_comments": [
+    "add-spend.tsx:43 reads the stored name asynchronously and calls setBy when it arrives. If the user types in 'Entered by' before it loads, their text gets overwritten (small race)",
+    "index.tsx:43 deleteSpend has no try/catch or error state (carried over from iteration 1)",
+    "History 'left' uses today's category budgets for every past week (documented in the UI hint, so this is by design)"
+  ],
+  "updated_files": ["/app/backend/tests/test_spend_tracker.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "TEST household YUVPUA (Groceries budget 200, Fuel budget 80) with spends: a Fuel $120 'TEST_past' last week, an edited $65.50 Fuel this week, and a Snacks $12 'TEST_chips' this week. Each pytest run also creates its own household. There is no delete-household endpoint, so these remain, isolated.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0. Test household YUVPUA can be joined via join-code-input. Today during testing was 2026-12-09 (Wednesday).",
+  "rca_of_issue": ""
+}

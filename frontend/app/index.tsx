@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Share, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { addDays, api, money, mondayOf, parseYmd, shortDate, statusOf, WeekData, ymd } from "@/src/api";
@@ -46,6 +46,22 @@ function Dashboard({ code }: { code: string }) {
     qc.invalidateQueries({ queryKey: ["week", code] });
   };
 
+  const shareSummary = async (d: WeekData) => {
+    const lines = [
+      `Weekly spend ${shortDate(parseYmd(d.start))} – ${shortDate(parseYmd(d.end))}`,
+      `Budget ${money(d.total_budget)} | Spent ${money(d.total_spent)} | Left ${money(d.remaining)}`,
+      "",
+      ...d.categories.map((c) => `${c.name}: ${money(c.spent)} / ${money(c.budget)}`),
+    ];
+    const message = lines.join("\n");
+    try {
+      await Share.share({ message });
+    } catch (e: any) {
+      // browsers without a share sheet: open the text message app instead (not when the user cancelled)
+      if (e?.name !== "AbortError") Linking.openURL(`sms:?&body=${encodeURIComponent(message)}`);
+    }
+  };
+
   return (
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
@@ -73,6 +89,16 @@ function Dashboard({ code }: { code: string }) {
               testID="total-remaining"
               color={data.remaining < 0 ? colors.error : colors.onSurface}
             />
+          </View>
+        )}
+        {data && (
+          <View style={styles.actions}>
+            <Pressable testID="open-history-button" style={styles.action} onPress={() => router.push("/history")}>
+              <Text style={styles.actionText}>History</Text>
+            </Pressable>
+            <Pressable testID="share-summary-button" style={styles.action} onPress={() => shareSummary(data)}>
+              <Text style={styles.actionText}>Share summary</Text>
+            </Pressable>
           </View>
         )}
       </View>
@@ -111,13 +137,27 @@ function Dashboard({ code }: { code: string }) {
           {data!.spends.length === 0 && <Text style={styles.empty}>No spends yet.</Text>}
           {data!.spends.map((s) => (
             <View key={s.id} style={styles.spend} testID={`spend-row-${s.id}`}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.spendTitle}>{s.note || catName(s.category_id)}</Text>
-                <Text style={styles.spendMeta}>
-                  {shortDate(parseYmd(s.date))}{s.note ? ` · ${catName(s.category_id)}` : ""}
-                </Text>
-              </View>
-              <Text style={styles.spendAmt}>{money(s.amount)}</Text>
+              <Pressable
+                testID={`edit-spend-${s.id}`}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center" }}
+                onPress={() =>
+                  router.push({
+                    pathname: "/add-spend",
+                    params: { id: s.id, amount: String(s.amount), category_id: s.category_id, note: s.note, date: s.date, by: s.by },
+                  })
+                }
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.spendTitle}>{s.note || catName(s.category_id)}</Text>
+                  <View style={styles.metaRow}>
+                    <Text style={styles.spendMeta}>
+                      {shortDate(parseYmd(s.date))}{s.note ? ` · ${catName(s.category_id)}` : ""}
+                    </Text>
+                    {!!s.by && <Text testID={`spend-by-${s.id}`} style={styles.byTag}>{s.by}</Text>}
+                  </View>
+                </View>
+                <Text style={styles.spendAmt}>{money(s.amount)}</Text>
+              </Pressable>
               <Pressable
                 testID={`delete-spend-${s.id}`}
                 style={styles.del}
@@ -179,7 +219,18 @@ const useStyles = makeStyles((c) => ({
   empty: { color: c.muted },
   spend: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.divider },
   spendTitle: { fontSize: 15, color: c.onSurface },
-  spendMeta: { fontSize: 13, color: c.muted, marginTop: 2 },
+  spendMeta: { fontSize: 13, color: c.muted },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  byTag: {
+    fontSize: 11, color: c.onBrandTertiary, backgroundColor: c.brandTertiary,
+    paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: "hidden",
+  },
+  actions: { flexDirection: "row", gap: 8, marginTop: 12 },
+  action: {
+    flex: 1, height: 44, borderRadius: 10, borderWidth: 1, borderColor: c.border,
+    alignItems: "center", justifyContent: "center",
+  },
+  actionText: { color: c.onSurface, fontWeight: "600", fontSize: 14 },
   spendAmt: { fontSize: 15, fontWeight: "600", color: c.onSurface },
   del: { minWidth: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: 4 },
   delText: { color: c.muted, fontSize: 14, fontWeight: "600" },

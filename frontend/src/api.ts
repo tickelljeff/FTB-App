@@ -1,7 +1,8 @@
 const BASE = `${process.env.EXPO_PUBLIC_BACKEND_URL}/api`;
 
 export type CategoryRow = { id: string; name: string; budget: number; order: number; spent: number };
-export type SpendRow = { id: string; category_id: string; amount: number; note: string; date: string };
+export type SpendRow = { id: string; category_id: string; amount: number; note: string; by: string; date: string };
+export type HistoryRow = { start: string; budget: number; spent: number; left: number };
 export type WeekData = {
   start: string;
   end: string;

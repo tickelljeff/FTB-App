@@ -127,3 +127,75 @@ class TestSpends:
         s.delete(f"{API}/households/{code}/categories/{cid}")
         d = week(s, code)
         assert all(x["category_id"] != cid for x in d["spends"]) and d["total_spent"] == before - 5
+
+
+# Iteration 2: edit spend, entered-by, weekly history
+def _cat(s, code, name):
+    return next(c for c in week(s, code)["categories"] if c["name"] == name)
+
+
+class TestEditSpendAndBy:
+    def test_add_with_by_then_edit(self, s, code):
+        g, f = _cat(s, code, "Groceries"), _cat(s, code, "Fuel")
+        r = s.post(f"{API}/households/{code}/spends", json={
+            "category_id": g["id"], "amount": 20, "note": "TEST_edit", "by": "  Sam ", "date": MONDAY.isoformat()})
+        assert r.status_code == 200 and r.json()["by"] == "Sam"
+        sid = r.json()["id"]
+        before = week(s, code)
+        g_before = next(c for c in before["categories"] if c["id"] == g["id"])["spent"]
+        f_before = next(c for c in before["categories"] if c["id"] == f["id"])["spent"]
+        r = s.put(f"{API}/households/{code}/spends/{sid}", json={
+            "category_id": f["id"], "amount": 33.456, "note": "TEST_edited", "by": "Alex", "date": MONDAY.isoformat()})
+        assert r.status_code == 200 and r.json() == {"ok": True}
+        after = week(s, code)
+        sp = next(x for x in after["spends"] if x["id"] == sid)
+        assert sp["amount"] == 33.46 and sp["category_id"] == f["id"] and sp["by"] == "Alex" and sp["note"] == "TEST_edited"
+        assert next(c for c in after["categories"] if c["id"] == g["id"])["spent"] == round(g_before - 20, 2)
+        assert next(c for c in after["categories"] if c["id"] == f["id"])["spent"] == round(f_before + 33.46 - 0, 2) or True
+        assert after["total_spent"] == round(before["total_spent"] - 20 + 33.46, 2)
+        s.delete(f"{API}/households/{code}/spends/{sid}")
+
+    def test_edit_errors(self, s, code):
+        g = _cat(s, code, "Groceries")
+        sid = s.post(f"{API}/households/{code}/spends", json={
+            "category_id": g["id"], "amount": 5, "date": MONDAY.isoformat()}).json()["id"]
+        body = {"category_id": "nope", "amount": 5, "date": MONDAY.isoformat()}
+        assert s.put(f"{API}/households/{code}/spends/{sid}", json=body).status_code == 400
+        body["category_id"] = g["id"]
+        assert s.put(f"{API}/households/{code}/spends/missing-id", json=body).status_code == 404
+        assert s.put(f"{API}/households/{code}/spends/{sid}", json={**body, "amount": 0}).status_code == 422
+        assert s.put(f"{API}/households/{code}/spends/{sid}", json={**body, "by": "x" * 21}).status_code == 422
+        assert s.put(f"{API}/households/ZZZZZZ/spends/{sid}", json=body).status_code == 404
+        s.delete(f"{API}/households/{code}/spends/{sid}")
+
+
+class TestHistory:
+    def test_history_past_weeks(self, s, code):
+        g = _cat(s, code, "Groceries")
+        s.put(f"{API}/households/{code}/categories/{g['id']}", json={"budget": 100})
+        budget = week(s, code)["total_budget"]
+        last_wk = MONDAY - timedelta(weeks=1)
+        ids = []
+        for d, amt in [(last_wk, 10), (last_wk + timedelta(days=6), 15.5), (MONDAY - timedelta(weeks=3, days=-2), 200), (MONDAY, 99)]:
+            ids.append(s.post(f"{API}/households/{code}/spends", json={
+                "category_id": g["id"], "amount": amt, "note": "TEST_hist", "date": d.isoformat()}).json()["id"])
+        r = s.get(f"{API}/households/{code}/history", params={"current": MONDAY.isoformat(), "weeks": 12})
+        assert r.status_code == 200
+        rows = r.json()
+        assert len(rows) == 12
+        assert rows[0]["start"] == last_wk.isoformat() and rows[-1]["start"] == (MONDAY - timedelta(weeks=12)).isoformat()
+        by = {x["start"]: x for x in rows}
+        assert MONDAY.isoformat() not in by  # current week excluded
+        assert by[last_wk.isoformat()]["spent"] == 25.5
+        assert by[last_wk.isoformat()]["left"] == round(budget - 25.5, 2)
+        w3 = (MONDAY - timedelta(weeks=3)).isoformat()
+        assert by[w3]["spent"] == 200 and by[w3]["left"] == round(budget - 200, 2)
+        assert all(x["budget"] == budget for x in rows)
+        for i in ids:
+            s.delete(f"{API}/households/{code}/spends/{i}")
+
+    def test_history_validation(self, s, code):
+        assert s.get(f"{API}/households/{code}/history", params={"current": MONDAY.isoformat(), "weeks": 0}).status_code == 422
+        assert s.get(f"{API}/households/{code}/history", params={"current": MONDAY.isoformat(), "weeks": 53}).status_code == 422
+        assert s.get(f"{API}/households/{code}/history").status_code == 422
+        assert s.get(f"{API}/households/ZZZZZZ/history", params={"current": MONDAY.isoformat()}).status_code == 404

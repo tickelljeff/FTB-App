@@ -10,3 +10,5 @@ Used as a web page on the phone (Expo web; it also runs in Expo Go/Android), sha
 ## Backlog
 - P1: weekly history summary; edit an existing spend
 - P2: who-entered-it tag; export CSV
+## Iteration 2 (Dec 2026)
+- Edit spends (tap a row), "Entered by" name tag (remembered per phone), History screen (12 past weeks, left over vs current budget), Share summary (share sheet / SMS fallback)
