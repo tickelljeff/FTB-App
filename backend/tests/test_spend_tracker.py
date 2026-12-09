@@ -199,3 +199,52 @@ class TestHistory:
         assert s.get(f"{API}/households/{code}/history", params={"current": MONDAY.isoformat(), "weeks": 53}).status_code == 422
         assert s.get(f"{API}/households/{code}/history").status_code == 422
         assert s.get(f"{API}/households/ZZZZZZ/history", params={"current": MONDAY.isoformat()}).status_code == 404
+
+
+# Iteration 3: past-week budget snapshots (week_budgets) in week view + history
+class TestBudgetSnapshots:
+    def test_snapshot_flow(self, s):
+        c = s.post(f"{API}/households").json()["code"]
+        lm, two = MONDAY - timedelta(weeks=1), MONDAY - timedelta(weeks=2)
+        cats = {x["name"]: x["id"] for x in week(s, c)["categories"]}
+        s.put(f"{API}/households/{c}/categories/{cats['Groceries']}", json={"budget": 100})
+        s.put(f"{API}/households/{c}/categories/{cats['Fuel']}", json={"budget": 50})
+        # last week viewed as "current" -> snapshot 150
+        r = s.get(f"{API}/households/{c}/week", params={"start": lm.isoformat(), "current": lm.isoformat()})
+        assert r.status_code == 200 and r.json()["total_budget"] == 150
+        # later changes: budget up, rename, new category with spend last week
+        s.put(f"{API}/households/{c}/categories/{cats['Groceries']}", json={"budget": 300, "name": "TEST_Food"})
+        new = s.post(f"{API}/households/{c}/categories", json={"name": "TEST_New", "budget": 20}).json()
+        s.post(f"{API}/households/{c}/spends", json={"category_id": new["id"], "amount": 10, "date": lm.isoformat()})
+        s.post(f"{API}/households/{c}/spends", json={"category_id": cats["Groceries"], "amount": 40, "date": (lm + timedelta(days=2)).isoformat()})
+        r = s.get(f"{API}/households/{c}/week", params={"start": lm.isoformat(), "current": MONDAY.isoformat()}).json()
+        assert r["total_budget"] == 150 and r["total_spent"] == 50 and r["remaining"] == 100
+        byid = {x["id"]: x for x in r["categories"]}
+        assert byid[cats["Groceries"]]["budget"] == 100 and byid[cats["Groceries"]]["spent"] == 40
+        assert byid[cats["Groceries"]]["name"] == "TEST_Food"
+        assert byid[new["id"]]["budget"] == 0 and byid[new["id"]]["spent"] == 10
+        assert len(r["categories"]) == 7 and "household" not in r["categories"][0]
+        # no current param -> live budgets (370)
+        assert week(s, c, lm)["total_budget"] == 370
+        # 2 weeks ago, no snapshot -> live budgets
+        r2 = s.get(f"{API}/households/{c}/week", params={"start": two.isoformat(), "current": MONDAY.isoformat()}).json()
+        assert r2["total_budget"] == 370
+        # history uses snapshot where present
+        h = s.get(f"{API}/households/{c}/history", params={"current": MONDAY.isoformat(), "weeks": 3}).json()
+        assert h[0] == {"start": lm.isoformat(), "budget": 150, "spent": 50, "left": 100}
+        assert h[1]["start"] == two.isoformat() and h[1]["budget"] == 370 and h[1]["spent"] == 0
+        # current-week snapshot freezes once week becomes past
+        s.get(f"{API}/households/{c}/week", params={"start": MONDAY.isoformat(), "current": MONDAY.isoformat()})
+        s.put(f"{API}/households/{c}/categories/{cats['Fuel']}", json={"budget": 0})
+        nxt = MONDAY + timedelta(weeks=1)
+        r3 = s.get(f"{API}/households/{c}/week", params={"start": MONDAY.isoformat(), "current": nxt.isoformat()}).json()
+        assert r3["total_budget"] == 370
+        h2 = s.get(f"{API}/households/{c}/history", params={"current": nxt.isoformat(), "weeks": 2}).json()
+        assert h2[0]["budget"] == 370 and h2[1]["budget"] == 150
+        # future week (start > current) -> live budgets, no snapshot
+        r4 = s.get(f"{API}/households/{c}/week", params={"start": nxt.isoformat(), "current": MONDAY.isoformat()}).json()
+        assert r4["total_budget"] == 320
+
+    def test_bad_current_422(self, s, code):
+        r = s.get(f"{API}/households/{code}/week", params={"start": MONDAY.isoformat(), "current": "bad"})
+        assert r.status_code == 422

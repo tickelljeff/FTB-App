@@ -1,0 +1,20 @@
+{
+  "summary": "Iteration 3, one pass over the 3 new features. Backend: 15/15 pytest pass. This includes 2 new tests. One covers the full snapshot flow: viewing a week as the current week saves its budgets. Later budget raises and renames do not change that past week (it keeps the snapshot budget 150 and shows the new name). A category added later that has spends shows budget 0. With no current param, or for a past week with no snapshot, live budgets are used. History uses the snapshot for each week (150 vs 370). The current week's snapshot stays fixed once that week is past. A future week uses live budgets. The other new test checks that a bad current date returns 422. Frontend at 390px, real date Wednesday 2026-12-09: every week fetch sends &current=2026-12-07, and history sends current=2026-12-07. The dashboard, add spend, categories and history (12 rows) all work, and no banner shows on a Wednesday. With Date mocked to Monday 2026-12-07, monday-banner shows 'Last week you had $160.00 left over.' and 'Transfer $280.00 for this week.' The banner is hidden on the previous week and comes back on this week. 'Got it' hides it, and it stays hidden after a reload. No page errors. App icon: icon.png and adaptive-icon.png are 1024x1024, favicon.png is 48x48, and app.json name is 'Fast Track Budget'. No deprecated Expo packages.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_spend_tracker.py", "/app/test_reports/pytest/pytest_results_iter3.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py:138 trusts the client's `current` date. A device with a wrong clock that sends an old current date would overwrite that past week's snapshot with today's budgets. Optional: only upsert when current is within about 1 week of the server's date.",
+    "A snapshot is only saved when someone opens the app during that week. Weeks nobody opened fall back to live budgets (this is by design).",
+    "index.tsx:52: if the lastWeek fetch fails, the Monday banner silently doesn't show (minor).",
+    "index.tsx:65 deleteSpend still has no try/catch (carried over)."
+  ],
+  "updated_files": ["/app/backend/tests/test_spend_tracker.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "The pytest snapshot test creates its own household (TEST_Food/TEST_New categories). The YUVPUA household got a current-week snapshot from normal UI use. localStorage monday_banner_dismissed was set only in a throwaway browser context.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run pytest with -n 0. To test the Monday banner, mock Date in add_init_script in a new browser context (new Date(2026,11,7) worked). Test household: YUVPUA.",
+  "rca_of_issue": ""
+}

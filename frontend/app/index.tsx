@@ -1,13 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Share, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { addDays, api, money, mondayOf, parseYmd, shortDate, statusOf, WeekData, ymd } from "@/src/api";
+import { addDays, api, fetchWeek, money, mondayOf, parseYmd, shortDate, statusOf, WeekData, ymd } from "@/src/api";
 import { useHousehold } from "@/src/household";
 import { JoinScreen } from "@/src/join-screen";
 import { makeStyles, useTheme } from "@/src/theme";
+import { storage } from "@/src/utils/storage";
+
+const BANNER_KEY = "monday_banner_dismissed";
 
 export default function Index() {
   const { code, ready } = useHousehold();
@@ -33,9 +36,28 @@ function Dashboard({ code }: { code: string }) {
 
   const { data, isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey: ["week", code, start],
-    queryFn: () => api<WeekData>(`/households/${code}/week?start=${start}`),
+    queryFn: () => fetchWeek(code, start),
     refetchInterval: 15000,
   });
+
+  // Monday banner: last week's leftover + amount to transfer, dismissible once per week
+  const thisMonday = ymd(mondayOf(new Date()));
+  const lastMonday = ymd(addDays(mondayOf(new Date()), -7));
+  const isMonday = new Date().getDay() === 1;
+  const [dismissed, setDismissed] = useState<string | null>(thisMonday);
+  useEffect(() => {
+    storage.getItem(BANNER_KEY, "").then((v) => setDismissed(v ?? ""));
+  }, []);
+  const showBanner = isMonday && isThisWeek && dismissed !== thisMonday;
+  const { data: lastWeek } = useQuery({
+    queryKey: ["week", code, lastMonday],
+    queryFn: () => fetchWeek(code, lastMonday),
+    enabled: showBanner,
+  });
+  const dismissBanner = () => {
+    setDismissed(thisMonday);
+    storage.setItem(BANNER_KEY, thisMonday);
+  };
 
   const shift = (n: number) => setStart(ymd(addDays(parseYmd(start), n * 7)));
   const catName = (id: string) => data?.categories.find((c) => c.id === id)?.name ?? "";
@@ -114,6 +136,22 @@ function Dashboard({ code }: { code: string }) {
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 96 }}
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
         >
+          {showBanner && lastWeek && (
+            <View testID="monday-banner" style={styles.banner}>
+              <Text style={styles.bannerTitle}>New week – time to transfer</Text>
+              <Text testID="monday-banner-leftover" style={styles.bannerText}>
+                {lastWeek.remaining >= 0
+                  ? `Last week you had ${money(lastWeek.remaining)} left over.`
+                  : `Last week you went ${money(-lastWeek.remaining)} over budget.`}
+              </Text>
+              <Text testID="monday-banner-transfer" style={styles.bannerText}>
+                Transfer {money(data!.total_budget)} for this week.
+              </Text>
+              <Pressable testID="dismiss-banner-button" style={styles.bannerBtn} onPress={dismissBanner}>
+                <Text style={styles.bannerBtnText}>Got it</Text>
+              </Pressable>
+            </View>
+          )}
           {data!.categories.map((c) => {
             const st = statusOf(c.spent, c.budget);
             const pct = c.budget > 0 ? Math.min(c.spent / c.budget, 1) : c.spent > 0 ? 1 : 0;
@@ -215,6 +253,11 @@ const useStyles = makeStyles((c) => ({
   catBudget: { fontSize: 14, fontWeight: "400", color: c.muted },
   track: { height: 6, backgroundColor: c.surfaceTertiary, borderRadius: 3, marginTop: 10, overflow: "hidden" },
   fill: { height: 6, borderRadius: 3 },
+  banner: { backgroundColor: c.surfaceInverse, borderRadius: 12, padding: 16, marginBottom: 12 },
+  bannerTitle: { color: c.onSurfaceInverse, fontSize: 16, fontWeight: "700", marginBottom: 4 },
+  bannerText: { color: c.onSurfaceInverse, fontSize: 15, marginTop: 2 },
+  bannerBtn: { alignSelf: "flex-start", marginTop: 10, height: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, backgroundColor: c.success },
+  bannerBtnText: { color: c.onSuccess, fontWeight: "700" },
   section: { fontSize: 14, fontWeight: "700", color: c.muted, marginTop: 16, marginBottom: 8, textTransform: "uppercase" },
   empty: { color: c.muted },
   spend: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.divider },

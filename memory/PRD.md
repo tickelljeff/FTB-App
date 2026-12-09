@@ -12,3 +12,7 @@ Used as a web page on the phone (Expo web; it also runs in Expo Go/Android), sha
 - P2: who-entered-it tag; export CSV
 ## Iteration 2 (Dec 2026)
 - Edit spends (tap a row), "Entered by" name tag (remembered per phone), History screen (12 past weeks, left over vs current budget), Share summary (share sheet / SMS fallback)
+## Iteration 3 (Dec 2026)
+- App icon (green/orange/red bars + arrow), splash/adaptive bg #111827
+- Weekly budget snapshots (week_budgets collection) so past weeks/history keep their budgets
+- Monday banner: last week's leftover + amount to transfer, dismissible per week

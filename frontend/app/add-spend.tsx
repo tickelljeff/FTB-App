@@ -5,7 +5,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { addDays, api, mondayOf, parseYmd, shortDate, WeekData, ymd } from "@/src/api";
+import { addDays, api, fetchWeek, mondayOf, parseYmd, shortDate, ymd } from "@/src/api";
 import { useHousehold } from "@/src/household";
 import { makeStyles, useTheme } from "@/src/theme";
 import { storage } from "@/src/utils/storage";
@@ -24,7 +24,7 @@ export default function AddSpend() {
   const thisWeek = ymd(mondayOf(new Date()));
   const { data } = useQuery({
     queryKey: ["week", code, thisWeek],
-    queryFn: () => api<WeekData>(`/households/${code}/week?start=${thisWeek}`),
+    queryFn: () => fetchWeek(code!, thisWeek),
   });
 
   const p = useLocalSearchParams<EditParams>();

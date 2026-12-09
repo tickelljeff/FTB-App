@@ -24,6 +24,10 @@ export async function api<T = any>(path: string, method = "GET", body?: unknown)
   return data as T;
 }
 
+// Always send the current Monday so the server can snapshot this week's budgets
+export const fetchWeek = (code: string, start: string) =>
+  api<WeekData>(`/households/${code}/week?start=${start}&current=${ymd(mondayOf(new Date()))}`);
+
 export const money = (n: number) =>
   `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 

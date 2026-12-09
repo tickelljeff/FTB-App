@@ -5,7 +5,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { api, CategoryRow, money, mondayOf, WeekData, ymd } from "@/src/api";
+import { api, CategoryRow, fetchWeek, money, mondayOf, ymd } from "@/src/api";
 import { useHousehold } from "@/src/household";
 import { makeStyles, useTheme } from "@/src/theme";
 
@@ -19,7 +19,7 @@ export default function Categories() {
   const thisWeek = ymd(mondayOf(new Date()));
   const { data } = useQuery({
     queryKey: ["week", code, thisWeek],
-    queryFn: () => api<WeekData>(`/households/${code}/week?start=${thisWeek}`),
+    queryFn: () => fetchWeek(code!, thisWeek),
   });
   const [newName, setNewName] = useState("");
   const [newBudget, setNewBudget] = useState("");

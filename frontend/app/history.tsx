@@ -40,7 +40,7 @@ export default function History() {
           keyExtractor={(w) => w.start}
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
-          ListHeaderComponent={<Text style={styles.hint}>Left over is worked out against your current budget.</Text>}
+          ListHeaderComponent={<Text style={styles.hint}>Each week uses the budget it had at the time.</Text>}
           renderItem={({ item }) => (
             <View testID={`history-row-${item.start}`} style={styles.row}>
               <View style={{ flex: 1 }}>

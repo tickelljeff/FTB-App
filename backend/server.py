@@ -33,6 +33,7 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("household", ASCENDING), ("date", ASCENDING)], name="household_date"),
     ],
+    "week_budgets": [IndexModel([("household", ASCENDING), ("start", ASCENDING)], name="household_start", unique=True)],
 }
 
 BASE_CATEGORIES = ["Groceries", "Fuel", "Entertainment", "Dining Out", "Snacks", "Other"]
@@ -125,13 +126,33 @@ async def check_household(code: str):
 
 
 @api_router.get("/households/{code}/week")
-async def week_view(code: str, start: date):
+async def week_view(code: str, start: date, current: Optional[date] = None):
+    """`current` = the client's current week Monday. The current week's budgets are snapshotted on every
+    fetch so past weeks keep the budgets they had; past weeks without a snapshot use today's budgets."""
     code = await get_household(code)
     end = start + timedelta(days=6)
     cats = [Category(**c) for c in await db.categories.find({"household": code}, {"_id": 0}).sort("order", 1).to_list(200)]
     spends = [Spend(**s) for s in await db.spends.find(
         {"household": code, "date": {"$gte": start.isoformat(), "$lte": end.isoformat()}}, {"_id": 0}
     ).sort([("date", -1), ("created_at", -1)]).to_list(2000)]
+    server_monday = datetime.now(timezone.utc).date() - timedelta(days=datetime.now(timezone.utc).weekday())
+    if current and start == current and abs((current - server_monday).days) <= 7:  # ignore phones with a wrong clock
+        await db.week_budgets.update_one(
+            {"household": code, "start": start.isoformat()},
+            {"$set": {"categories": [{"id": c.id, "name": c.name, "budget": c.budget} for c in cats], "updated_at": now_iso()}},
+            upsert=True,
+        )
+    elif current and start < current:
+        snap = await db.week_budgets.find_one({"household": code, "start": start.isoformat()}, {"_id": 0})
+        if snap:
+            live = {c.id: c for c in cats}
+            snap_ids = {c["id"] for c in snap["categories"]}
+            used = {s.category_id for s in spends}
+            cats = [
+                Category(household=code, id=c["id"], name=live[c["id"]].name if c["id"] in live else c["name"],
+                         budget=c["budget"], order=i)
+                for i, c in enumerate(snap["categories"])
+            ] + [c.model_copy(update={"budget": 0}) for c in live.values() if c.id in used and c.id not in snap_ids]
     totals: dict[str, float] = {}
     for s in spends:
         totals[s.category_id] = totals.get(s.category_id, 0) + s.amount
@@ -203,10 +224,16 @@ async def update_spend(code: str, spend_id: str, body: SpendIn):
 
 @api_router.get("/households/{code}/history")
 async def history(code: str, current: date, weeks: int = Query(12, ge=1, le=52)):
-    """Past weeks (excluding `current` week start), newest first. Budget = today's category budgets."""
+    """Past weeks (excluding `current` week start), newest first. Budget = that week's snapshot, else today's budgets."""
     code = await get_household(code)
     first = current - timedelta(weeks=weeks)
     budget = sum(c.get("budget", 0) for c in await db.categories.find({"household": code}, {"_id": 0}).to_list(200))
+    snaps = {
+        w["start"]: sum(c["budget"] for c in w["categories"])
+        for w in await db.week_budgets.find(
+            {"household": code, "start": {"$gte": first.isoformat(), "$lt": current.isoformat()}}, {"_id": 0}
+        ).to_list(100)
+    }
     rows = await db.spends.find(
         {"household": code, "date": {"$gte": first.isoformat(), "$lt": current.isoformat()}}, {"_id": 0, "date": 1, "amount": 1}
     ).to_list(10000)
@@ -219,7 +246,8 @@ async def history(code: str, current: date, weeks: int = Query(12, ge=1, le=52))
     for i in range(1, weeks + 1):
         wk = (current - timedelta(weeks=i)).isoformat()
         s = round(spent.get(wk, 0), 2)
-        out.append({"start": wk, "budget": round(budget, 2), "spent": s, "left": round(budget - s, 2)})
+        b = snaps.get(wk, budget)
+        out.append({"start": wk, "budget": round(b, 2), "spent": s, "left": round(b - s, 2)})
     return out
 
 
