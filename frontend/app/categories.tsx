@@ -55,7 +55,7 @@ export default function Categories() {
         bottomOffset={24}
       >
         <View style={styles.weekly}>
-          <Text style={styles.weeklyLabel}>Weekly Budget (total to transfer)</Text>
+          <Text style={styles.weeklyLabel}>Weekly Budget</Text>
           <Text testID="weekly-budget-total" style={styles.weeklyValue}>{money(data?.total_budget ?? 0)}</Text>
         </View>
 

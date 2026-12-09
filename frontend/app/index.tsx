@@ -106,7 +106,7 @@ function Dashboard({ code }: { code: string }) {
             <Total label="Budget" value={money(data.total_budget)} testID="total-budget" />
             <Total label="Spent" value={money(data.total_spent)} testID="total-spent" />
             <Total
-              label="Left"
+              label="Remaining"
               value={money(data.remaining)}
               testID="total-remaining"
               color={data.remaining < 0 ? colors.error : colors.onSurface}
