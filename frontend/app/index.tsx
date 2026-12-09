@@ -156,7 +156,12 @@ function Dashboard({ code }: { code: string }) {
             const st = statusOf(c.spent, c.budget);
             const pct = c.budget > 0 ? Math.min(c.spent / c.budget, 1) : c.spent > 0 ? 1 : 0;
             return (
-              <View key={c.id} testID={`category-row-${c.name}`} style={[styles.cat, { borderLeftColor: colors[st] }]}>
+              <Pressable
+                key={c.id}
+                testID={`category-row-${c.name}`}
+                style={({ pressed }) => [styles.cat, { borderLeftColor: colors[st] }, pressed && { opacity: 0.6 }]}
+                onPress={() => router.push({ pathname: "/add-spend", params: { category_id: c.id } })}
+              >
                 <View style={styles.catTop}>
                   <Text style={styles.catName}>{c.name}</Text>
                   <Text style={[styles.catSpent, { color: colors[st] }]} testID={`category-spent-${c.name}`}>
@@ -167,7 +172,7 @@ function Dashboard({ code }: { code: string }) {
                 <View style={styles.track}>
                   <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: colors[st] }]} />
                 </View>
-              </View>
+              </Pressable>
             );
           })}
 
