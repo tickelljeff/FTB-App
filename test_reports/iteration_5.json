@@ -1,0 +1,26 @@
+{
+  "summary": "Frontend-only test of the categories delete-confirm dismissal at 390x844 (Expo web). Everything requested passed. Tapping ✕ on Fuel showed 'Sure?' and the warning text. Tapping the Weekly Budget card, the household code text, or blank space at (200,820) hid 'Sure?', and Fuel was not deleted. ✕ then 'Sure?' deleted Fuel. ✕ on Fuel and then ✕ on Groceries left only Groceries showing 'Sure?'. Focusing the Fuel name input cleared it. The leave-household confirm went back to 'Leave household on this phone' after tapping elsewhere. Regressions passed: changing the budget to 77 saved on blur (total $77.00), Add category (TEST_Cat) worked, and Done went back to the dashboard. One minor gap: tapping the header bar (the 'Categories & budget' title, outside the scroll view) does NOT hide 'Sure?'.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Categories header", "issue": "Tapping the header (title area, outside KeyboardAwareScrollView) does not hide Sure?/leave confirm, because only the scroll content is wrapped in categories-dismiss-area. The user asked for 'anywhere else on the screen'. Reference: /app/frontend/app/categories.tsx:46-52", "testID": "categories-dismiss-area", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Optional: make the header title/root View dismiss the confirm too (e.g., wrap the header title in a Pressable that clears confirmDelId/confirmLeave, or put the dismiss handler on the root), so tapping 'anywhere' works."
+  ],
+  "critical_code_review_comments": [
+    "The confirm state is correctly lifted to confirmDelId, so only one 'Sure?' can show at a time.",
+    "remove()/save() have no try/catch. A failed API call gives an unhandled promise rejection and no error shows in the UI."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "92% (11/12 checks; header tap is the only miss)"},
+  "seed_data_creation": "Created a new household via create-household-button (default categories). Added TEST_Cat and deleted Fuel inside that test household only.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Flow: / -> create-household-button -> open-categories-button -> /categories. The default categories are Groceries, Fuel, Entertainment, Dining Out, Snacks, Other."
+}

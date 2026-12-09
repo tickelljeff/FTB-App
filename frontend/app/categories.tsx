@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -24,6 +24,7 @@ export default function Categories() {
   const [newName, setNewName] = useState("");
   const [newBudget, setNewBudget] = useState("");
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDelId, setConfirmDelId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["week", code] });
@@ -40,26 +41,45 @@ export default function Categories() {
     }
   };
 
+  const clearConfirms = () => {
+    setConfirmDelId(null);
+    setConfirmLeave(false);
+  };
+
   return (
     <View style={styles.root}>
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <Pressable testID="categories-header" onPress={clearConfirms} style={[styles.header, styles.dismissArea, { flexGrow: 0, paddingTop: insets.top + 8 }]}>
         <Pressable testID="categories-back-button" style={styles.headerBtn} onPress={() => router.back()}>
           <Text style={styles.link}>Done</Text>
         </Pressable>
         <Text style={styles.title}>Categories & budget</Text>
         <View style={styles.headerBtn} />
-      </View>
+      </Pressable>
       <KeyboardAwareScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
         keyboardShouldPersistTaps="handled"
         bottomOffset={24}
       >
+        <Pressable
+          testID="categories-dismiss-area"
+          style={styles.dismissArea}
+          onPress={clearConfirms}
+        >
         <View style={styles.weekly}>
           <Text style={styles.weeklyLabel}>Weekly Budget</Text>
           <Text testID="weekly-budget-total" style={styles.weeklyValue}>{money(data?.total_budget ?? 0)}</Text>
         </View>
 
-        {data?.categories.map((c) => <CategoryEditor key={c.id + c.name + c.budget} cat={c} code={code!} onChange={refresh} />)}
+        {data?.categories.map((c) => (
+          <CategoryEditor
+            key={c.id + c.name + c.budget}
+            cat={c}
+            code={code!}
+            onChange={refresh}
+            confirming={confirmDelId === c.id}
+            setConfirming={(on) => setConfirmDelId(on ? c.id : null)}
+          />
+        ))}
 
         <Text style={styles.label}>Add category</Text>
         <View style={styles.row}>
@@ -104,17 +124,20 @@ export default function Categories() {
             {confirmLeave ? "Tap again to leave this household" : "Leave household on this phone"}
           </Text>
         </Pressable>
+        </Pressable>
       </KeyboardAwareScrollView>
     </View>
   );
 }
 
-function CategoryEditor({ cat, code, onChange }: { cat: CategoryRow; code: string; onChange: () => void }) {
+function CategoryEditor({
+  cat, code, onChange, confirming, setConfirming,
+}: { cat: CategoryRow; code: string; onChange: () => void; confirming: boolean; setConfirming: (on: boolean) => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [name, setName] = useState(cat.name);
   const [budget, setBudget] = useState(cat.budget ? String(cat.budget) : "");
-  const [confirmDel, setConfirmDel] = useState(false);
+  const confirmDel = confirming;
 
   const save = async () => {
     const b = parseFloat(budget) || 0;
@@ -140,6 +163,7 @@ function CategoryEditor({ cat, code, onChange }: { cat: CategoryRow; code: strin
           value={name}
           onChangeText={setName}
           onBlur={save}
+          onFocus={() => setConfirming(false)}
           onSubmitEditing={save}
           maxLength={40}
         />
@@ -149,6 +173,7 @@ function CategoryEditor({ cat, code, onChange }: { cat: CategoryRow; code: strin
           value={budget}
           onChangeText={setBudget}
           onBlur={save}
+          onFocus={() => setConfirming(false)}
           onSubmitEditing={save}
           placeholder="$0"
           placeholderTextColor={colors.muted}
@@ -157,7 +182,7 @@ function CategoryEditor({ cat, code, onChange }: { cat: CategoryRow; code: strin
         <Pressable
           testID={`delete-category-${cat.name}`}
           style={styles.del}
-          onPress={() => (confirmDel ? remove() : setConfirmDel(true))}
+          onPress={() => (confirmDel ? remove() : setConfirming(true))}
         >
           <Text style={{ color: confirmDel ? colors.error : colors.muted, fontWeight: "600" }}>{confirmDel ? "Sure?" : "✕"}</Text>
         </Pressable>
@@ -169,6 +194,7 @@ function CategoryEditor({ cat, code, onChange }: { cat: CategoryRow; code: strin
 
 const useStyles = makeStyles((c) => ({
   root: { flex: 1, backgroundColor: c.surface },
+  dismissArea: { flexGrow: 1, ...(Platform.OS === "web" ? ({ cursor: "auto" } as object) : {}) },
   header: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.divider,
