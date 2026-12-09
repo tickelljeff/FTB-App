@@ -29,7 +29,7 @@ export function JoinScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 16 }]}>
-      <Text style={styles.title}>Weekly Spend</Text>
+      <Text style={styles.title}>Fast Track Budget</Text>
       <Text style={styles.sub}>Share one household code between both phones to keep your spending in sync.</Text>
 
       <Pressable
