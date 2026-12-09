@@ -1,30 +1,191 @@
-import { View, StyleSheet, Image } from "react-native";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { addDays, api, money, mondayOf, parseYmd, shortDate, statusOf, WeekData, ymd } from "@/src/api";
+import { useHousehold } from "@/src/household";
+import { JoinScreen } from "@/src/join-screen";
+import { makeStyles, useTheme } from "@/src/theme";
 
 export default function Index() {
-  console.log(EXPO_PUBLIC_BACKEND_URL, "EXPO_PUBLIC_BACKEND_URL");
+  const { code, ready } = useHousehold();
+  const { colors } = useTheme();
+  if (!ready)
+    return (
+      <View style={{ flex: 1, justifyContent: "center", backgroundColor: colors.surface }}>
+        <ActivityIndicator color={colors.brandPrimary} />
+      </View>
+    );
+  return code ? <Dashboard code={code} /> : <JoinScreen />;
+}
+
+function Dashboard({ code }: { code: string }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [start, setStart] = useState(() => ymd(mondayOf(new Date())));
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const isThisWeek = start === ymd(mondayOf(new Date()));
+
+  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+    queryKey: ["week", code, start],
+    queryFn: () => api<WeekData>(`/households/${code}/week?start=${start}`),
+    refetchInterval: 15000,
+  });
+
+  const shift = (n: number) => setStart(ymd(addDays(parseYmd(start), n * 7)));
+  const catName = (id: string) => data?.categories.find((c) => c.id === id)?.name ?? "";
+
+  const deleteSpend = async (id: string) => {
+    await api(`/households/${code}/spends/${id}`, "DELETE");
+    setConfirmId(null);
+    qc.invalidateQueries({ queryKey: ["week", code] });
+  };
 
   return (
-    <View style={styles.container}>
-      <Image
-        source={require("../assets/images/app-image.png")}
-        style={styles.image}
-      />
+    <View style={styles.root}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.weekRow}>
+          <Pressable testID="prev-week-button" style={styles.arrow} onPress={() => shift(-1)}>
+            <Text style={styles.arrowText}>‹</Text>
+          </Pressable>
+          <Text testID="week-label" style={styles.weekLabel}>
+            {isThisWeek ? "This week" : `${shortDate(parseYmd(start))} – ${shortDate(addDays(parseYmd(start), 6))}`}
+          </Text>
+          <Pressable testID="next-week-button" style={styles.arrow} onPress={() => shift(1)}>
+            <Text style={styles.arrowText}>›</Text>
+          </Pressable>
+          <Pressable testID="open-categories-button" style={styles.settings} onPress={() => router.push("/categories")}>
+            <Text style={styles.settingsText}>Edit</Text>
+          </Pressable>
+        </View>
+        {data && (
+          <View style={styles.totals}>
+            <Total label="Budget" value={money(data.total_budget)} testID="total-budget" />
+            <Total label="Spent" value={money(data.total_spent)} testID="total-spent" />
+            <Total
+              label="Left"
+              value={money(data.remaining)}
+              testID="total-remaining"
+              color={data.remaining < 0 ? colors.error : colors.onSurface}
+            />
+          </View>
+        )}
+      </View>
+
+      {isLoading ? (
+        <ActivityIndicator style={{ marginTop: 32 }} color={colors.brandPrimary} />
+      ) : isError ? (
+        <Pressable testID="retry-button" onPress={() => refetch()} style={{ padding: 24 }}>
+          <Text style={{ color: colors.error, textAlign: "center" }}>{"Couldn't load. Tap to retry."}</Text>
+        </Pressable>
+      ) : (
+        <ScrollView
+          contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 96 }}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+        >
+          {data!.categories.map((c) => {
+            const st = statusOf(c.spent, c.budget);
+            const pct = c.budget > 0 ? Math.min(c.spent / c.budget, 1) : c.spent > 0 ? 1 : 0;
+            return (
+              <View key={c.id} testID={`category-row-${c.name}`} style={[styles.cat, { borderLeftColor: colors[st] }]}>
+                <View style={styles.catTop}>
+                  <Text style={styles.catName}>{c.name}</Text>
+                  <Text style={[styles.catSpent, { color: colors[st] }]} testID={`category-spent-${c.name}`}>
+                    {money(c.spent)}
+                    <Text style={styles.catBudget}> / {money(c.budget)}</Text>
+                  </Text>
+                </View>
+                <View style={styles.track}>
+                  <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: colors[st] }]} />
+                </View>
+              </View>
+            );
+          })}
+
+          <Text style={styles.section}>Spends this week</Text>
+          {data!.spends.length === 0 && <Text style={styles.empty}>No spends yet.</Text>}
+          {data!.spends.map((s) => (
+            <View key={s.id} style={styles.spend} testID={`spend-row-${s.id}`}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.spendTitle}>{s.note || catName(s.category_id)}</Text>
+                <Text style={styles.spendMeta}>
+                  {shortDate(parseYmd(s.date))}{s.note ? ` · ${catName(s.category_id)}` : ""}
+                </Text>
+              </View>
+              <Text style={styles.spendAmt}>{money(s.amount)}</Text>
+              <Pressable
+                testID={`delete-spend-${s.id}`}
+                style={styles.del}
+                onPress={() => (confirmId === s.id ? deleteSpend(s.id) : setConfirmId(s.id))}
+              >
+                <Text style={[styles.delText, confirmId === s.id && { color: colors.error }]}>
+                  {confirmId === s.id ? "Delete?" : "✕"}
+                </Text>
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+
+      <Pressable
+        testID="add-spend-button"
+        style={[styles.fab, { bottom: insets.bottom + 16 }]}
+        onPress={() => router.push("/add-spend")}
+      >
+        <Text style={styles.fabText}>+ Add spend</Text>
+      </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#0c0c0c",
-    alignItems: "center",
-    justifyContent: "center",
+function Total({ label, value, color, testID }: { label: string; value: string; color?: string; testID: string }) {
+  const styles = useStyles();
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={styles.totalLabel}>{label}</Text>
+      <Text testID={testID} style={[styles.totalValue, color ? { color } : null]}>{value}</Text>
+    </View>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.surface },
+  header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.divider, backgroundColor: c.surface },
+  weekRow: { flexDirection: "row", alignItems: "center" },
+  arrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  arrowText: { fontSize: 28, color: c.onSurface },
+  weekLabel: { fontSize: 18, fontWeight: "700", color: c.onSurface, minWidth: 130, textAlign: "center" },
+  settings: { marginLeft: "auto", height: 44, paddingHorizontal: 12, justifyContent: "center" },
+  settingsText: { fontSize: 16, color: c.info, fontWeight: "600" },
+  totals: { flexDirection: "row", marginTop: 12 },
+  totalLabel: { fontSize: 13, color: c.muted },
+  totalValue: { fontSize: 20, fontWeight: "700", color: c.onSurface, marginTop: 2 },
+  cat: {
+    backgroundColor: c.surfaceSecondary, borderRadius: 10, padding: 14, marginBottom: 10,
+    borderLeftWidth: 6, borderWidth: 1, borderColor: c.border,
   },
-  image: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "contain",
+  catTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  catName: { fontSize: 16, fontWeight: "600", color: c.onSurface, flexShrink: 1 },
+  catSpent: { fontSize: 16, fontWeight: "700" },
+  catBudget: { fontSize: 14, fontWeight: "400", color: c.muted },
+  track: { height: 6, backgroundColor: c.surfaceTertiary, borderRadius: 3, marginTop: 10, overflow: "hidden" },
+  fill: { height: 6, borderRadius: 3 },
+  section: { fontSize: 14, fontWeight: "700", color: c.muted, marginTop: 16, marginBottom: 8, textTransform: "uppercase" },
+  empty: { color: c.muted },
+  spend: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.divider },
+  spendTitle: { fontSize: 15, color: c.onSurface },
+  spendMeta: { fontSize: 13, color: c.muted, marginTop: 2 },
+  spendAmt: { fontSize: 15, fontWeight: "600", color: c.onSurface },
+  del: { minWidth: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: 4 },
+  delText: { color: c.muted, fontSize: 14, fontWeight: "600" },
+  fab: {
+    position: "absolute", left: 16, right: 16, height: 54, borderRadius: 14,
+    backgroundColor: c.brandPrimary, alignItems: "center", justifyContent: "center",
   },
-});
+  fabText: { color: c.onBrandPrimary, fontSize: 17, fontWeight: "700" },
+}));

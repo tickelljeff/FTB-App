@@ -68,11 +68,11 @@ const light = {
   // toasts; the `on` key is text on that fill. The plain key is also safe as
   // text on `surface`.
   // ---------------------------------------------------------------------------
-  success: "#15803D",
+  success: "#16A34A",
   onSuccess: "#FFFFFF",
-  warning: "#B45309",
+  warning: "#EA580C",
   onWarning: "#FFFFFF",
-  error: "#B91C1C",
+  error: "#DC2626",
   onError: "#FFFFFF",
   info: "#1D4ED8",
   onInfo: "#FFFFFF",

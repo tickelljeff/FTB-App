@@ -1,0 +1,170 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, Text, TextInput, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { addDays, api, mondayOf, shortDate, WeekData, ymd } from "@/src/api";
+
+import { useHousehold } from "@/src/household";
+import { makeStyles, useTheme } from "@/src/theme";
+
+export default function AddSpend() {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const { code } = useHousehold();
+  const thisWeek = ymd(mondayOf(new Date()));
+  const { data } = useQuery({
+    queryKey: ["week", code, thisWeek],
+    queryFn: () => api<WeekData>(`/households/${code}/week?start=${thisWeek}`),
+  });
+
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [catId, setCatId] = useState<string | null>(null);
+  const [dayOffset, setDayOffset] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const value = parseFloat(amount.replace(",", "."));
+  const valid = value > 0 && !!catId;
+
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/households/${code}/spends`, "POST", {
+        category_id: catId,
+        amount: value,
+        note,
+        date: ymd(addDays(new Date(), -dayOffset)),
+      });
+      qc.invalidateQueries({ queryKey: ["week", code] });
+      router.back();
+    } catch (e: any) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
+  // only days in the current week (Monday..today)
+  const days = Array.from({ length: ((new Date().getDay() + 6) % 7) + 1 }, (_, i) => i);
+
+  return (
+    <View style={styles.root}>
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <Pressable testID="cancel-spend-button" style={styles.headerBtn} onPress={() => router.back()}>
+          <Text style={styles.link}>Cancel</Text>
+        </Pressable>
+        <Text style={styles.title}>Add spend</Text>
+        <View style={styles.headerBtn} />
+      </View>
+      <KeyboardAwareScrollView
+        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+      >
+        <Text style={styles.label}>Amount</Text>
+        <View style={styles.amountRow}>
+          <Text style={styles.dollar}>$</Text>
+          <TextInput
+            testID="spend-amount-input"
+            style={styles.amount}
+            value={amount}
+            onChangeText={setAmount}
+            placeholder="0.00"
+            placeholderTextColor={colors.muted}
+            keyboardType="decimal-pad"
+            autoFocus
+          />
+        </View>
+
+        <Text style={styles.label}>Category</Text>
+        <View style={styles.wrap}>
+          {data?.categories.map((c) => (
+            <Pressable
+              key={c.id}
+              testID={`spend-category-${c.name}`}
+              style={[styles.chip, catId === c.id && styles.chipOn]}
+              onPress={() => setCatId(c.id)}
+            >
+              <Text style={[styles.chipText, catId === c.id && styles.chipTextOn]}>{c.name}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <Text style={styles.label}>Day</Text>
+        <View style={styles.wrap}>
+          {days.map((d) => {
+            const date = addDays(new Date(), -d);
+            return (
+              <Pressable
+                key={d}
+                testID={`spend-day-${d}`}
+                style={[styles.chip, dayOffset === d && styles.chipOn]}
+                onPress={() => setDayOffset(d)}
+              >
+                <Text style={[styles.chipText, dayOffset === d && styles.chipTextOn]}>
+                  {d === 0 ? "Today" : d === 1 ? "Yesterday" : shortDate(date)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={styles.label}>Note (optional)</Text>
+        <TextInput
+          testID="spend-note-input"
+          style={styles.input}
+          value={note}
+          onChangeText={setNote}
+          placeholder="e.g. Woolworths"
+          placeholderTextColor={colors.muted}
+          maxLength={100}
+        />
+
+        {!!error && <Text testID="spend-error" style={styles.error}>{error}</Text>}
+
+        <Pressable
+          testID="save-spend-button"
+          style={[styles.save, (!valid || busy) && { opacity: 0.4 }]}
+          disabled={!valid || busy}
+          onPress={save}
+        >
+          <Text style={styles.saveText}>{busy ? "Saving..." : "Save spend"}</Text>
+        </Pressable>
+      </KeyboardAwareScrollView>
+    </View>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  root: { flex: 1, backgroundColor: c.surface },
+  header: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 8, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.divider,
+  },
+  headerBtn: { minWidth: 72, height: 44, justifyContent: "center", paddingHorizontal: 8 },
+  link: { color: c.info, fontSize: 16 },
+  title: { fontSize: 17, fontWeight: "700", color: c.onSurface },
+  label: { fontSize: 13, fontWeight: "700", color: c.muted, marginTop: 20, marginBottom: 8, textTransform: "uppercase" },
+  amountRow: { flexDirection: "row", alignItems: "center", backgroundColor: c.surfaceTertiary, borderRadius: 12, paddingHorizontal: 16 },
+  dollar: { fontSize: 28, color: c.muted, marginRight: 4 },
+  amount: { flex: 1, fontSize: 32, fontWeight: "700", color: c.onSurface, height: 64 },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    height: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: "center",
+    backgroundColor: c.surfaceTertiary, borderWidth: 1, borderColor: c.border,
+  },
+  chipOn: { backgroundColor: c.brandPrimary, borderColor: c.brandPrimary },
+  chipText: { color: c.onSurfaceTertiary, fontSize: 15 },
+  chipTextOn: { color: c.onBrandPrimary },
+  input: { backgroundColor: c.surfaceTertiary, borderRadius: 12, height: 48, paddingHorizontal: 16, fontSize: 16, color: c.onSurface },
+  error: { color: c.error, marginTop: 12 },
+  save: { marginTop: 28, height: 54, borderRadius: 14, backgroundColor: c.brandPrimary, alignItems: "center", justifyContent: "center" },
+  saveText: { color: c.onBrandPrimary, fontSize: 17, fontWeight: "700" },
+}));

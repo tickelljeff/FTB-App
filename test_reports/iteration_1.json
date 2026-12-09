@@ -1,0 +1,40 @@
+{
+  "summary": "Single pass. Backend: 9/9 pytest pass. Frontend at 390x844: creating a household, setting budgets (saved on blur, total updates), add/rename/delete category, add spend (amount, category chip, day chip, note), colours (50/100 green #16A34A, 80 orange #EA580C, 105 red #DC2626 on the left border and spent text), deleting a spend with two taps, prev/next week, the bad-code join error, joining from a second browser context (same data) and leaving the household all work. No page errors. Found 1 layout bug on the Categories screen and 2 minor UX issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/households", "issue": "If all 10 random codes collide, the last code is still inserted and hits a unique-index error (500). Very unlikely."},
+      {"endpoint": "N/A", "issue": "There is no endpoint to delete a household, so test households stay in the DB (LTL2EZ, BPLF3L and the ones pytest made)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Categories screen CategoryEditor row", "issue": "The row is wider than the screen. On web the name TextInput (flex:1) does not shrink, so the row is 16+224+8+100+8+48 = 404px on a 390px screen. The delete ✕ button (x=356, w=48) is partly cut off, and focusing an input shifts the content about 14px sideways. Fix: add minWidth: 0 (or flexShrink: 1, width: 0) to the name input, which is styles.input with flex:1 at categories.tsx:139. The new-category row is fine.", "testID": "delete-category-Groceries", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Add spend", "issues": ["The day chips always go back 7 days from today (on Wed 9 Dec they include 3-6 Dec, which is the previous week). A spend saved on those days disappears from 'This week' without any message. Better to show only Mon..today of the current week, or label the chips from the previous week."]},
+      {"screen": "Dashboard spend list", "issues": ["When there is no note, the title and the meta line both show the category name ('Groceries' / '9 Dec · Groceries'). Minor redundancy."]},
+      {"screen": "Leave household", "issues": ["router.replace('/') from /categories leaves the old index screen in the stack, so the DOM has 2 'create-household-button' elements. Consider router.dismissAll() and then replace."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_spend_tracker.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Fix the overflowing category editor row in categories.tsx: add minWidth: 0 to the flex:1 name TextInput so the ✕ delete button fits within 390px.",
+    "Optional: limit the add-spend day chips to the current week (Monday..today).",
+    "Optional: when leaving the household, dismiss the stack before replacing to '/'.",
+    "Optional: show errors when category PUT/DELETE or spend DELETE fails (right now the promise rejection is not handled)."
+  ],
+  "critical_code_review_comments": [
+    "categories.tsx save/remove and index.tsx deleteSpend do not use try/catch; a failure leaves the UI silently unchanged.",
+    "api.ts uses EXPO_PUBLIC_BACKEND_URL (this is what the .env has), which is fine.",
+    "The backend tests depend on running in order (they share one household per module). Run them with -n 0 because pytest.ini enables xdist."
+  ],
+  "updated_files": ["/app/backend/tests/test_spend_tracker.py"],
+  "success_rate": {"backend": "100%", "frontend": "95% (all flows work; one layout overflow)"},
+  "seed_data_creation": "Created test households via the API/UI (no delete endpoint). TEST_ categories and spends were deleted, except one TEST_Shell spend inside test household BPLF3L.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "No auth; the household code is kept in local storage. Run backend tests with: cd /app/backend && python -m pytest tests/test_spend_tracker.py -n 0. Key testIDs: create-household-button, join-code-input, open-categories-button, category-budget-input-<Name>, delete-category-<Name>, add-spend-button, spend-category-<Name>, spend-day-<n>, save-spend-button, category-row-<Name>, delete-spend-<id>."
+}

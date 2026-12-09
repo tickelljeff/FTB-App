@@ -1,84 +1,200 @@
 import asyncio
+import random
+import string
 from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
+from fastapi import FastAPI, APIRouter, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
+from pymongo import ASCENDING, IndexModel
 import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date, timedelta
 
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
+    "households": [IndexModel([("code", ASCENDING)], name="code", unique=True)],
+    "categories": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
+        IndexModel([("household", ASCENDING), ("order", ASCENDING)], name="household_order"),
+    ],
+    "spends": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("household", ASCENDING), ("date", ASCENDING)], name="household_date"),
     ],
 }
+
+BASE_CATEGORIES = ["Groceries", "Fuel", "Entertainment", "Dining Out", "Snacks", "Other"]
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
+            except Exception as exc:
                 logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
+
 app = FastAPI()
 
-# Probe endpoint for the deployer and pod health checks: root-level (not /api), no DB call.
+
 @app.get("/health", include_in_schema=False)
 @app.head("/health", include_in_schema=False)
 async def health():
     return {"status": "ok"}
 
-# Create a router with the /api prefix
+
 api_router = APIRouter(prefix="/api")
 
 
-# Define Models
-class StatusCheck(BaseModel):
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Category(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    household: str
+    name: str
+    budget: float = 0
+    order: int = 0
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class CategoryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    budget: float = Field(default=0, ge=0)
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=40)
+    budget: Optional[float] = Field(default=None, ge=0)
 
-# Include the router in the main app
+
+class Spend(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    household: str
+    category_id: str
+    amount: float
+    note: str = ""
+    date: str  # YYYY-MM-DD (local date of the spend)
+    created_at: str = Field(default_factory=now_iso)
+
+
+class SpendIn(BaseModel):
+    category_id: str
+    amount: float = Field(gt=0)
+    note: str = Field(default="", max_length=100)
+    date: date
+
+
+async def get_household(code: str) -> str:
+    code = code.upper()
+    if not await db.households.find_one({"code": code}, {"_id": 0}):
+        raise HTTPException(404, "Household code not found")
+    return code
+
+
+@api_router.post("/households")
+async def create_household():
+    for _ in range(10):
+        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+        if not await db.households.find_one({"code": code}):
+            break
+    await db.households.insert_one({"code": code, "created_at": now_iso()})
+    cats = [Category(household=code, name=n, order=i).model_dump() for i, n in enumerate(BASE_CATEGORIES)]
+    await db.categories.insert_many(cats)
+    return {"code": code}
+
+
+@api_router.get("/households/{code}")
+async def check_household(code: str):
+    return {"code": await get_household(code)}
+
+
+@api_router.get("/households/{code}/week")
+async def week_view(code: str, start: date):
+    code = await get_household(code)
+    end = start + timedelta(days=6)
+    cats = [Category(**c) for c in await db.categories.find({"household": code}, {"_id": 0}).sort("order", 1).to_list(200)]
+    spends = [Spend(**s) for s in await db.spends.find(
+        {"household": code, "date": {"$gte": start.isoformat(), "$lte": end.isoformat()}}, {"_id": 0}
+    ).sort([("date", -1), ("created_at", -1)]).to_list(2000)]
+    totals: dict[str, float] = {}
+    for s in spends:
+        totals[s.category_id] = totals.get(s.category_id, 0) + s.amount
+    total_budget = sum(c.budget for c in cats)
+    total_spent = sum(totals.get(c.id, 0) for c in cats)
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "total_budget": round(total_budget, 2),
+        "total_spent": round(total_spent, 2),
+        "remaining": round(total_budget - total_spent, 2),
+        "categories": [{**c.model_dump(exclude={"household"}), "spent": round(totals.get(c.id, 0), 2)} for c in cats],
+        "spends": [s.model_dump(exclude={"household"}) for s in spends],
+    }
+
+
+@api_router.post("/households/{code}/categories")
+async def add_category(code: str, body: CategoryIn):
+    code = await get_household(code)
+    count = await db.categories.count_documents({"household": code})
+    cat = Category(household=code, name=body.name.strip(), budget=body.budget, order=count)
+    await db.categories.insert_one(cat.model_dump())
+    return cat.model_dump(exclude={"household"})
+
+
+@api_router.put("/households/{code}/categories/{cat_id}")
+async def update_category(code: str, cat_id: str, body: CategoryUpdate):
+    code = await get_household(code)
+    changes = {k: (v.strip() if isinstance(v, str) else v) for k, v in body.model_dump().items() if v is not None}
+    res = await db.categories.update_one({"household": code, "id": cat_id}, {"$set": changes})
+    if res.matched_count == 0:
+        raise HTTPException(404, "Category not found")
+    return {"ok": True}
+
+
+@api_router.delete("/households/{code}/categories/{cat_id}")
+async def delete_category(code: str, cat_id: str):
+    code = await get_household(code)
+    res = await db.categories.delete_one({"household": code, "id": cat_id})
+    if res.deleted_count == 0:
+        raise HTTPException(404, "Category not found")
+    await db.spends.delete_many({"household": code, "category_id": cat_id})
+    return {"ok": True}
+
+
+@api_router.post("/households/{code}/spends")
+async def add_spend(code: str, body: SpendIn):
+    code = await get_household(code)
+    if not await db.categories.find_one({"household": code, "id": body.category_id}):
+        raise HTTPException(400, "Unknown category")
+    spend = Spend(household=code, category_id=body.category_id, amount=round(body.amount, 2),
+                  note=body.note.strip(), date=body.date.isoformat())
+    await db.spends.insert_one(spend.model_dump())
+    return spend.model_dump(exclude={"household"})
+
+
+@api_router.delete("/households/{code}/spends/{spend_id}")
+async def delete_spend(code: str, spend_id: str):
+    code = await get_household(code)
+    res = await db.spends.delete_one({"household": code, "id": spend_id})
+    if res.deleted_count == 0:
+        raise HTTPException(404, "Spend not found")
+    return {"ok": True}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -89,20 +205,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
 
 @app.on_event("startup")
 async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()
