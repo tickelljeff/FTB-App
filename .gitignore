@@ -86,3 +86,9 @@ android-sdk/
 credentials.json
 *.key
 .credentials
+
+# FTB self-hosting
+/.env
+/backups/
+*.archive.gz
+*.partial

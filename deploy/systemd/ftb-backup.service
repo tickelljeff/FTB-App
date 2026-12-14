@@ -1,0 +1,11 @@
+[Unit]
+Description=FTB nightly MongoDB backup
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Replace YOUR_USER and the path if you cloned FTB somewhere else
+User=YOUR_USER
+WorkingDirectory=/home/YOUR_USER/ftb
+ExecStart=/home/YOUR_USER/ftb/deploy/backup.sh

@@ -9,14 +9,14 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.budgetbuddy.axxenj"
+      "bundleIdentifier": "com.tickell.fasttrackbudget"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#111827"
       },
-      "package": "com.emergent.budgetbuddy.axxenj"
+      "package": "com.tickell.fasttrackbudget"
     },
     "web": {
       "bundler": "metro",

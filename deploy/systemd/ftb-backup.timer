@@ -1,0 +1,11 @@
+[Unit]
+Description=Run FTB backup every night at 02:30
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# If the PC was off at 02:30, run the backup soon after it next starts
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

@@ -1,8 +1,9 @@
 import asyncio
-import random
+import secrets
 import string
 from contextlib import suppress
-from fastapi import FastAPI, APIRouter, HTTPException, Query
+from fastapi import FastAPI, APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -37,6 +38,7 @@ INDEXES: dict[str, list[IndexModel]] = {
 }
 
 BASE_CATEGORIES = ["Groceries", "Fuel", "Entertainment", "Dining Out", "Snacks", "Other"]
+CODE_ALPHABET = string.ascii_uppercase + string.digits
 
 
 async def ensure_indexes() -> None:
@@ -111,7 +113,7 @@ async def get_household(code: str) -> str:
 @api_router.post("/households")
 async def create_household():
     for _ in range(10):
-        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
         if not await db.households.find_one({"code": code}):
             break
     await db.households.insert_one({"code": code, "created_at": now_iso()})
@@ -262,15 +264,32 @@ async def delete_spend(code: str, spend_id: str):
 
 app.include_router(api_router)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
+logger = logging.getLogger("ftb")
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    # Full details go to the log (docker compose logs backend); the client only sees a generic message.
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Server error, please try again"})
+
+
+# CORS is only needed when the web app is served from a different address than the API.
+# Self-hosted setup serves both from one address (nginx), so CORS_ORIGINS is normally left unset.
+# Example: CORS_ORIGINS="https://ftb-pc.tailnet.ts.net,http://localhost:8081"
+cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+if cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type"],
+    )
 
 
 @app.on_event("startup")

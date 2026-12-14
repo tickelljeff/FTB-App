@@ -1,0 +1,67 @@
+# FTB (Fast Track Budget) – Docker Compose for self-hosting on Linux
+# Start:   docker compose up -d --build
+# Stop:    docker compose stop
+# NEVER run "docker compose down -v" – the -v deletes the database volume.
+
+name: ftb
+
+services:
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env}
+      # Used once by deploy/mongo-init/01-create-app-user.js on the very first start
+      DB_NAME: ${DB_NAME:?set DB_NAME in .env}
+      MONGO_APP_USER: ${MONGO_APP_USER:?set MONGO_APP_USER in .env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD in .env}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./deploy/mongo-init:/docker-entrypoint-initdb.d:ro
+    # No "ports:" – the database is only reachable by the backend inside Docker.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      MONGO_URL: mongodb://${MONGO_APP_USER}:${MONGO_APP_PASSWORD}@mongo:27017/${DB_NAME}?authSource=${DB_NAME}
+      DB_NAME: ${DB_NAME}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    logging: *logging
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        # Leave empty: the browser app calls /api on the same address.
+        EXPO_PUBLIC_BACKEND_URL: ""
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true
+    ports:
+      # Only reachable from this PC; Tailscale Serve publishes it privately to your tailnet.
+      - "127.0.0.1:${FTB_PORT:?set FTB_PORT in .env}:80"
+    logging: *logging
+
+volumes:
+  mongo-data:
+  mongo-config:

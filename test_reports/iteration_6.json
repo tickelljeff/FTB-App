@@ -1,0 +1,24 @@
+{
+  "summary": "Self-hosting prep regression. Backend: the existing pytest suite passed 15/15 (run with -n 0) against the public URL. It covers household create (6-char A-Z0-9 code), 404 on a bad code, the week view with current and snapshot behaviour, categories CRUD, spends POST/PUT/DELETE and history. On localhost:8001 the backend returns no CORS headers (OPTIONS gives 405), so the middleware is off as intended. The CORS headers seen on the public URL come from the preview ingress. Frontend at 390x844 passed every step: create household, set the Groceries budget to 100 (Weekly Budget $100.00, dashboard $100.00), tap the Groceries row and add $30 (Spent $30 / Remaining $70, green), edit it to $110 (Remaining -$10.00, Groceries bar turns red), history shows 12 rows, and the Fuel delete-confirm closes on an outside tap without deleting. No console errors. Static review of the Docker and deploy files found no blocking errors. With EXPO_PUBLIC_BACKEND_URL empty, babel-preset-expo inlines \"\" in production, so the API base is '/api'. .dockerignore keeps .env out of the image. The backup retention correctly always keeps the 14 newest. A few non-blocking deploy issues are listed below.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": ["/app/backend/tests/test_spend_tracker.py", "/app/test_reports/pytest/pytest_results_iter6.xml"],
+  "action_items": [
+    "nginx.conf: nginx drops server-level add_header lines in any location that sets its own add_header. location / and location /_expo/ set Cache-Control, so the HTML and JS responses lose X-Content-Type-Options, X-Frame-Options and Referrer-Policy. Repeat those three headers in both locations, or put them in a shared include.",
+    "nginx.conf / update.sh: proxy_pass http://backend:8001 looks up the backend address only once, when nginx starts. If 'docker compose up -d' recreates only the backend (web image unchanged), the backend may get a new IP and the app returns 502 until web restarts. Fix: add 'restart: true' under web.depends_on.backend in docker-compose.yml, or use 'resolver 127.0.0.11 valid=10s;' with a variable in proxy_pass, or run 'docker compose restart web' at the end of update.sh.",
+    "backup.sh: if mongodump fails, set -e exits before the empty-file check and leaves ftb-*.archive.gz.partial behind. The retention glob does not match .partial files, so they pile up. Add: trap 'rm -f \"$TMP\"' EXIT (or ERR).",
+    "Optional: behind Tailscale Serve every request reaches nginx from the same proxy address, so the per-client rate limits (5r/s api, 10r/m join) are shared by all users. That is fine for one household, but worth a line in SELF_HOSTING.md."
+  ],
+  "critical_code_review_comments": [
+    "server.py: @app.on_event startup/shutdown is deprecated in FastAPI (lifespan is the replacement). It still works; this is information only.",
+    "backup.sh/restore.sh pass the Mongo root password on the mongodump/mongorestore command line, so it shows in ps inside the container. Low risk on a single-user host.",
+    "Checked and OK: compose env interpolation (:? guards), mongo healthcheck (mongosh ping), backend HEALTHCHECK on /health (route exists), the web service waiting for a healthy backend, mongo-init createUser via process.env, the mongodump --db --archive --gzip and mongorestore --nsInclude DB.* --drop --archive --gzip flags, the nginx regex for the create/join limit, the SPA try_files fallback, the systemd oneshot service with a Persistent timer, and requirements.txt (fastapi 0.141.1, uvicorn 0.25.0 installed)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Test households created: 4C1LJP, PLI2W3, X2NMSA, V5HYLM (curl) and FVKGIN, BLZE27 (UI), plus pytest households. There is no household delete endpoint, so they remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "household-code testID is on /categories, not the dashboard. Flow: / -> create-household-button -> dashboard (total-budget) -> open-categories-button. Tapping category-row-<name> opens add-spend with that category. Docker cannot run here, so deploy files can only be reviewed statically.",
+  "rca_of_issue": ""
+}
