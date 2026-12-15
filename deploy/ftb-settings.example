@@ -1,0 +1,28 @@
+# FTB self-hosting settings. Copy to ".env" in the project root and fill in:
+#   cp deploy/ftb-settings.example .env && nano .env
+# Use letters and numbers only for passwords (no symbols), e.g. generate with:
+#   openssl rand -hex 24
+# Never commit .env to GitHub (it is listed in .gitignore).
+
+# --- MongoDB administrator (used for backups/restores only) ---
+MONGO_ROOT_USER=ftbadmin
+MONGO_ROOT_PASSWORD=change_me_root_password
+
+# --- MongoDB application user (used by the FTB backend; read/write on DB_NAME only) ---
+MONGO_APP_USER=ftbapp
+MONGO_APP_PASSWORD=change_me_app_password
+
+# Database name
+DB_NAME=ftb
+
+# Port on this PC (127.0.0.1 only) where the web app is served; Tailscale Serve points here
+FTB_PORT=8080
+
+# Backups: folder on this PC (outside Docker) and how many days to keep (minimum 14 newest are always kept)
+BACKUP_DIR=/home/YOUR_USER/ftb-backups
+BACKUP_RETENTION_DAYS=14
+
+# Optional
+LOG_LEVEL=INFO
+# Only needed if the web app is served from a different address than the API (normally leave empty)
+CORS_ORIGINS=

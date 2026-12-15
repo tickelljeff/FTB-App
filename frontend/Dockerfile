@@ -3,9 +3,11 @@
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
-COPY package.json yarn.lock* ./
-# Use the exact locked versions when yarn.lock is present; otherwise resolve from package.json
-RUN if [ -f yarn.lock ]; then yarn install --frozen-lockfile --network-timeout 600000; \
+# yarn-lockfile.txt is a committed copy of yarn.lock (the hosting platform's git sync skipped yarn.lock).
+COPY package.json yarn-lockfile.txt* yarn.lock* ./
+# Use the exact locked versions: prefer yarn.lock, else the committed copy, else resolve from package.json
+RUN if [ ! -f yarn.lock ] && [ -f yarn-lockfile.txt ]; then cp yarn-lockfile.txt yarn.lock; fi; \
+    if [ -f yarn.lock ]; then yarn install --frozen-lockfile --network-timeout 600000; \
     else yarn install --network-timeout 600000; fi
 
 COPY . .

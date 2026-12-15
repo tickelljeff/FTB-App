@@ -34,7 +34,10 @@ Tailscale Serve on the PC  ──►  127.0.0.1:8080
 
 ```
 docker-compose.yml                     all services, volumes, restart policy, log rotation
-.env.example                           copy to .env and fill in
+deploy/ftb-settings.example            settings template – copy to .env and fill in
+                                       (same content as .env.example; Emergent's GitHub sync skips files named .env*)
+frontend/yarn-lockfile.txt             committed copy of yarn.lock (Emergent's sync skips yarn.lock); used by frontend/Dockerfile
+                                       after changing packages run: cp frontend/yarn.lock frontend/yarn-lockfile.txt
 backend/Dockerfile                     FastAPI production image
 backend/requirements.txt               minimal Python dependencies
 frontend/Dockerfile                    builds the Expo web app, serves it with nginx
@@ -110,7 +113,8 @@ The rest of this guide assumes the code is in `~/ftb` (`/home/<you>/ftb`).
 
 ```bash
 cd ~/ftb
-cp .env.example .env
+cp deploy/ftb-settings.example .env
+cp deploy/ftb-settings.example .env.example   # optional: keep a local template copy
 # make two strong passwords (letters/numbers only)
 echo "root: $(openssl rand -hex 24)"; echo "app:  $(openssl rand -hex 24)"
 nano .env
@@ -418,7 +422,7 @@ docker compose exec mongo mongosh -u "$MONGO_ROOT_USER" -p "$MONGO_ROOT_PASSWORD
 | Problem | Fix |
 |---|---|
 | `permission denied ... docker.sock` | Log out and back in after `usermod -aG docker`. |
-| `set MONGO_... in .env` error | `.env` is missing or incomplete. Copy it from `.env.example`. |
+| `set MONGO_... in .env` error | `.env` is missing or incomplete. Copy it from `deploy/ftb-settings.example`. |
 | Backend keeps restarting, log shows `Authentication failed` | The passwords in `.env` changed after the first start. Either put the old ones back, or (⚠️ deletes data – restore from backup afterwards) `docker compose down && docker volume rm ftb_mongo-data && docker compose up -d`. |
 | Phone can't open the address | Check Tailscale is ON on the phone, `tailscale serve status` on the PC, and `docker compose ps`. |
 | "Too many requests" (429) | The rate limit was hit. Wait a minute. |

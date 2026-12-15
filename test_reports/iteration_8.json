@@ -1,0 +1,20 @@
+{
+  "summary": "Static checks for FTB self-hosting packaging fix: all 5 requested checks PASS. deploy/ftb-settings.example exists, not git-ignored (check-ignore exit 1), has all 10 vars with placeholders, same non-comment content as .env.example. frontend/yarn-lockfile.txt byte-identical to yarn.lock (sha256 1b9be69e...), not ignored, not excluded by frontend/.dockerignore. docker compose v2.29.7 (downloaded to /tmp/dc) config --quiet exit 0 with the template; volumes mongo-data, mongo-config; web port 127.0.0.1:8080. Dockerfile RUN logic simulated: lockfile-only -> yarn.lock created (identical) + FROZEN; neither -> LOOSE; both -> original yarn.lock kept + FROZEN; sh syntax OK. SELF_HOSTING.md uses 'cp deploy/ftb-settings.example .env' (line 115) and troubleshooting (line 424); .env.example only mentioned as optional local copy. No image builds (no Docker daemon). No files modified.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": [],
+  "action_items": [
+    "Both new files are currently untracked (git status '??'); confirm they appear in the next Emergent auto-commit/GitHub push.",
+    "Optional: frontend/yarn-lockfile.txt must be re-copied whenever yarn.lock changes (manual drift risk); consider noting this in SELF_HOSTING.md or a small sync script."
+  ],
+  "critical_code_review_comments": [
+    "COPY 'package.json yarn-lockfile.txt* yarn.lock* ./' is valid since package.json always matches; wildcard sources with no match are allowed.",
+    "If a user's clone has both files and they differ, yarn.lock wins (correct precedence)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (5/5 static checks)", "frontend": "N/A"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "docker compose binary not preinstalled; downloaded from github releases v2.29.7 to /tmp/dc. No Docker daemon available."
+}

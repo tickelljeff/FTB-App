@@ -27,3 +27,6 @@ Used as a web page on the phone (Expo web; it also runs in Expo Go/Android), sha
 ## Iteration 8 (Dec 2026) – packaging fix
 - .gitignore: !.env.example so the template reaches GitHub; compose validated (mongo-data + mongo-config declared)
 - frontend/Dockerfile: works with or without yarn.lock
+
+## Iteration 9 (Dec 2026)
+- Emergent auto-commit never includes .env* or yarn.lock -> added deploy/ftb-settings.example and frontend/yarn-lockfile.txt; Dockerfile + docs updated
