@@ -1,0 +1,19 @@
+{
+  "summary": "Static/config check of the self-hosting packaging fix. All 6 requested checks pass. docker compose v2.32.4 'config --quiet' with .env.example returns rc=0, and 'config --volumes' lists mongo-data and mongo-config. git check-ignore shows .env.example matching the negation rule .gitignore:97 '!/.env.example', so it is not ignored. /app/.env (rule :91) and frontend/.env and backend/.env (rule :85 '*.env') are still ignored. All 10 required variables are in .env.example with placeholder values and comments. No other variables are referenced by compose or deploy/*.sh, except local shell variables. Every referenced file exists. deploy/*.sh are executable on disk and in the git index (100755) and pass bash -n. The conditional yarn install in frontend/Dockerfile passes sh -n. GET /api/households/ZZZZZZ returns 404.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": [],
+  "action_items": [
+    "Informational: .env.example and frontend/yarn.lock are still untracked ('??' in git status) and .gitignore and frontend/Dockerfile are modified. Make sure these changes are committed and pushed to the user's GitHub branch, otherwise the user's Linux checkout will still be missing .env.example."
+  ],
+  "critical_code_review_comments": [
+    "The backend Dockerfile HEALTHCHECK calls /health, which exists in server.py (lines 56-57). So the web service's depends_on condition service_healthy will work.",
+    "mongo-init script reads DB_NAME, MONGO_APP_USER and MONGO_APP_PASSWORD, and compose passes all three to the mongo container."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (6/6 checks)", "frontend": "N/A"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Compose binary at /tmp/dc (no daemon). Iteration 6 covered app regression. Packaging validation was done with shell commands; no pytest file was added."
+}

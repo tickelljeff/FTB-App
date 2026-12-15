@@ -92,3 +92,6 @@ credentials.json
 /backups/
 *.archive.gz
 *.partial
+# The settings template must be in the repository (real .env files stay ignored)
+!.env.example
+!/.env.example

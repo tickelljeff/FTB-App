@@ -23,3 +23,7 @@ Used as a web page on the phone (Expo web; it also runs in Expo Go/Android), sha
 - Added docker-compose.yml (mongo 7 w/ auth + app user, backend, nginx web), Dockerfiles, nginx.conf (rate limits, same-origin /api), .env.example
 - deploy/: backup.sh (14-day retention, keep 14 newest), restore.sh, update.sh, systemd nightly timer, mongo-init user script
 - SELF_HOSTING.md: Linux Mint 22.3 + Tailscale Serve guide, backups/restore, updates, APK build (EAS or local Gradle), DB reference
+
+## Iteration 8 (Dec 2026) – packaging fix
+- .gitignore: !.env.example so the template reaches GitHub; compose validated (mongo-data + mongo-config declared)
+- frontend/Dockerfile: works with or without yarn.lock

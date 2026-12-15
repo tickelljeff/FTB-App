@@ -3,8 +3,10 @@
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile --network-timeout 600000
+COPY package.json yarn.lock* ./
+# Use the exact locked versions when yarn.lock is present; otherwise resolve from package.json
+RUN if [ -f yarn.lock ]; then yarn install --frozen-lockfile --network-timeout 600000; \
+    else yarn install --network-timeout 600000; fi
 
 COPY . .
 
