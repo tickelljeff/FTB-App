@@ -87,6 +87,11 @@ function Dashboard({ code }: { code: string }) {
   return (
     <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        {!!data?.household_name && (
+          <Text testID="household-name" style={styles.householdName} numberOfLines={1}>
+            {data.household_name}
+          </Text>
+        )}
         <View style={styles.weekRow}>
           <Pressable testID="prev-week-button" style={styles.arrow} onPress={() => shift(-1)}>
             <Text style={styles.arrowText}>‹</Text>
@@ -240,6 +245,7 @@ const useStyles = makeStyles((c) => ({
   root: { flex: 1, backgroundColor: c.surface },
   header: { paddingHorizontal: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.divider, backgroundColor: c.surface },
   weekRow: { flexDirection: "row", alignItems: "center" },
+  householdName: { fontSize: 14, fontWeight: "700", color: c.muted, marginLeft: 12, marginBottom: 2 },
   arrow: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   arrowText: { fontSize: 28, color: c.onSurface },
   weekLabel: { fontSize: 18, fontWeight: "700", color: c.onSurface, minWidth: 130, textAlign: "center" },

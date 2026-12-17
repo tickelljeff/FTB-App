@@ -384,10 +384,10 @@ Database users:
 
 | Collection | Purpose | Fields | Indexes |
 |---|---|---|---|
-| `households` | One per household code | `code`, `created_at` | `code` (unique) |
+| `households` | One per household code | `code`, `name`, `created_at` | `code` (unique) |
 | `categories` | Categories and weekly budgets | `id`, `household`, `name`, `budget`, `order` | `id` (unique); `household`+`order` |
 | `spends` | Each spend | `id`, `household`, `category_id`, `amount`, `note`, `by`, `date` (YYYY-MM-DD), `created_at` | `id` (unique); `household`+`date` |
-| `week_budgets` | Snapshot of each week's budgets (keeps history accurate) | `household`, `start` (Monday), `categories[]` (`id`, `name`, `budget`), `updated_at` | `household`+`start` (unique) |
+| `week_budgets` | Snapshot of each week's budgets (keeps history accurate; past weeks without one show $0) | `household`, `start` (Monday), `categories[]` (`id`, `name`, `budget`), `updated_at` | `household`+`start` (unique) |
 
 The backend creates the indexes automatically at start-up.
 MongoDB 7 needs a CPU with AVX support (any Intel/AMD desktop from about 2011 onwards). On an older CPU, change `image: mongo:7.0` to `mongo:4.4`.

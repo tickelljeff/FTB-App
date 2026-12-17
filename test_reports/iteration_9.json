@@ -1,0 +1,25 @@
+{
+  "summary": "Tested household naming and the $0 budget for past weeks. Backend pytest: 18/18 pass. I updated older assertions that expected past weeks without a saved budget to show live budgets; they now expect $0. I added a TestHouseholdNameAndZeroPast class. Frontend at 390x844, all passing: household-name-input sits above create-household-button. Creating a household with a name shows it in the dashboard header (household-name). Renaming via household-name-edit-input saves on blur and the header updates. For a new household, the previous week and all 12 history weeks show $0 budgets. Regression check passed: join by lowercase code, header shows the name, add spend, colour goes green to red when over budget, edit spend pre-fills and saves. No deprecated Expo packages found.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [{"screen": "Dashboard", "issues": ["The household-name header is shown in uppercase (e.g. 'TEST_TICKELL HOME'), not as the user typed it. Likely intentional, but worth confirming."]}],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_spend_tracker.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Optional: categories.tsx saveHouseholdName has no try/catch or error state. A failed PUT gives an unhandled promise rejection and no feedback to the user.",
+    "Optional: onEndEditing and onBlur can both fire, sending two identical PUT requests. This does no harm."
+  ],
+  "critical_code_review_comments": [
+    "server.py rename_household and create_household check max_length=40 before stripping whitespace. This is minor.",
+    "There is no household delete endpoint, so TEST_ households made by tests stay in the DB (only their spends are cleaned up)."
+  ],
+  "updated_files": ["/app/backend/tests/test_spend_tracker.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Created TEST_ households via the API/UI (TEST_Tickell Home renamed to TEST_Renamed Home TVI6DF, TEST_Regress 3I83J4, plus pytest ones). Test spends were deleted.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The backend URL is EXPO_PUBLIC_BACKEND_URL in frontend/.env. Run pytest with -n 0. Past weeks (start < current) with no week_budgets snapshot now return $0 budgets. Tests already reflect this."
+}

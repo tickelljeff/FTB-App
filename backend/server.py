@@ -110,27 +110,42 @@ async def get_household(code: str) -> str:
     return code
 
 
+class HouseholdIn(BaseModel):
+    name: str = Field(default="", max_length=40)
+
+
 @api_router.post("/households")
-async def create_household():
+async def create_household(body: Optional[HouseholdIn] = None):
     for _ in range(10):
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
         if not await db.households.find_one({"code": code}):
             break
-    await db.households.insert_one({"code": code, "created_at": now_iso()})
+    name = body.name.strip() if body else ""
+    await db.households.insert_one({"code": code, "name": name, "created_at": now_iso()})
     cats = [Category(household=code, name=n, order=i).model_dump() for i, n in enumerate(BASE_CATEGORIES)]
     await db.categories.insert_many(cats)
-    return {"code": code}
+    return {"code": code, "name": name}
 
 
 @api_router.get("/households/{code}")
 async def check_household(code: str):
-    return {"code": await get_household(code)}
+    code = await get_household(code)
+    hh = await db.households.find_one({"code": code}, {"_id": 0})
+    return {"code": code, "name": hh.get("name", "")}
+
+
+@api_router.put("/households/{code}")
+async def rename_household(code: str, body: HouseholdIn):
+    code = await get_household(code)
+    await db.households.update_one({"code": code}, {"$set": {"name": body.name.strip()}})
+    return {"code": code, "name": body.name.strip()}
 
 
 @api_router.get("/households/{code}/week")
 async def week_view(code: str, start: date, current: Optional[date] = None):
     """`current` = the client's current week Monday. The current week's budgets are snapshotted on every
-    fetch so past weeks keep the budgets they had; past weeks without a snapshot use today's budgets."""
+    fetch so past weeks keep the budgets they had; past weeks without a snapshot have a $0 budget
+    (no accurate record exists for them, e.g. weeks before the household was created)."""
     code = await get_household(code)
     end = start + timedelta(days=6)
     cats = [Category(**c) for c in await db.categories.find({"household": code}, {"_id": 0}).sort("order", 1).to_list(200)]
@@ -155,12 +170,16 @@ async def week_view(code: str, start: date, current: Optional[date] = None):
                          budget=c["budget"], order=i)
                 for i, c in enumerate(snap["categories"])
             ] + [c.model_copy(update={"budget": 0}) for c in live.values() if c.id in used and c.id not in snap_ids]
+        else:
+            cats = [c.model_copy(update={"budget": 0}) for c in cats]
     totals: dict[str, float] = {}
     for s in spends:
         totals[s.category_id] = totals.get(s.category_id, 0) + s.amount
     total_budget = sum(c.budget for c in cats)
     total_spent = sum(totals.get(c.id, 0) for c in cats)
+    hh = await db.households.find_one({"code": code}, {"_id": 0})
     return {
+        "household_name": hh.get("name", ""),
         "start": start.isoformat(),
         "end": end.isoformat(),
         "total_budget": round(total_budget, 2),
@@ -226,10 +245,9 @@ async def update_spend(code: str, spend_id: str, body: SpendIn):
 
 @api_router.get("/households/{code}/history")
 async def history(code: str, current: date, weeks: int = Query(12, ge=1, le=52)):
-    """Past weeks (excluding `current` week start), newest first. Budget = that week's snapshot, else today's budgets."""
+    """Past weeks (excluding `current` week start), newest first. Budget = that week's saved snapshot, else $0 (no accurate record)."""
     code = await get_household(code)
     first = current - timedelta(weeks=weeks)
-    budget = sum(c.get("budget", 0) for c in await db.categories.find({"household": code}, {"_id": 0}).to_list(200))
     snaps = {
         w["start"]: sum(c["budget"] for c in w["categories"])
         for w in await db.week_budgets.find(
@@ -248,7 +266,7 @@ async def history(code: str, current: date, weeks: int = Query(12, ge=1, le=52))
     for i in range(1, weeks + 1):
         wk = (current - timedelta(weeks=i)).isoformat()
         s = round(spent.get(wk, 0), 2)
-        b = snaps.get(wk, budget)
+        b = snaps.get(wk, 0)
         out.append({"start": wk, "budget": round(b, 2), "spent": s, "left": round(b - s, 2)})
     return out
 

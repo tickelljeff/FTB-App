@@ -4,6 +4,7 @@ export type CategoryRow = { id: string; name: string; budget: number; order: num
 export type SpendRow = { id: string; category_id: string; amount: number; note: string; by: string; date: string };
 export type HistoryRow = { start: string; budget: number; spent: number; left: number };
 export type WeekData = {
+  household_name: string;
   start: string;
   end: string;
   total_budget: number;

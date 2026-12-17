@@ -29,6 +29,18 @@ export default function Categories() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["week", code] });
 
+  const saveHouseholdName = async (value: string | undefined) => {
+    const v = (value ?? "").trim();
+    if (value === undefined || v === (data?.household_name ?? "")) return;
+    try {
+      setError("");
+      await api(`/households/${code}`, "PUT", { name: v });
+      refresh();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
   const add = async () => {
     setError("");
     try {
@@ -111,6 +123,20 @@ export default function Categories() {
           <Text style={styles.addText}>Add category</Text>
         </Pressable>
         {!!error && <Text style={styles.error}>{error}</Text>}
+
+        <Text style={styles.label}>Household name</Text>
+        <TextInput
+          key={data?.household_name ?? "loading"}
+          testID="household-name-edit-input"
+          style={styles.input}
+          defaultValue={data?.household_name ?? ""}
+          placeholder="Name this household"
+          placeholderTextColor={colors.muted}
+          maxLength={40}
+          onFocus={clearConfirms}
+          onEndEditing={(e) => saveHouseholdName(e.nativeEvent.text)}
+          onBlur={(e: any) => saveHouseholdName(e?.nativeEvent?.text ?? e?.target?.value)}
+        />
 
         <Text style={styles.label}>Household code</Text>
         <Text testID="household-code" style={styles.code}>{code}</Text>

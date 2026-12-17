@@ -12,6 +12,7 @@ export function JoinScreen() {
   const insets = useSafeAreaInsets();
   const { setCode } = useHousehold();
   const [input, setInput] = useState("");
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -32,11 +33,20 @@ export function JoinScreen() {
       <Text style={styles.title}>Fast Track Budget</Text>
       <Text style={styles.sub}>Share one household code between both phones to keep your spending in sync.</Text>
 
+      <TextInput
+        testID="household-name-input"
+        style={[styles.input, styles.nameInput]}
+        value={name}
+        onChangeText={setName}
+        placeholder="Household name (e.g. Smith family)"
+        placeholderTextColor={colors.muted}
+        maxLength={40}
+      />
       <Pressable
         testID="create-household-button"
         style={styles.primary}
         disabled={busy}
-        onPress={() => run(async () => (await api<{ code: string }>("/households", "POST")).code)}
+        onPress={() => run(async () => (await api<{ code: string }>("/households", "POST", { name: name.trim() })).code)}
       >
         <Text style={styles.primaryText}>Start a new household</Text>
       </Pressable>
@@ -78,6 +88,7 @@ const useStyles = makeStyles((c) => ({
     backgroundColor: c.surfaceTertiary, borderRadius: 12, height: 52, paddingHorizontal: 16,
     fontSize: 20, letterSpacing: 4, color: c.onSurface, textAlign: "center",
   },
+  nameInput: { fontSize: 16, letterSpacing: 0, textAlign: "left", marginBottom: 12 },
   secondary: {
     marginTop: 12, borderRadius: 12, height: 52, alignItems: "center", justifyContent: "center",
     borderWidth: 1, borderColor: c.borderStrong,

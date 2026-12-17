@@ -30,3 +30,7 @@ Used as a web page on the phone (Expo web; it also runs in Expo Go/Android), sha
 
 ## Iteration 9 (Dec 2026)
 - Emergent auto-commit never includes .env* or yarn.lock -> added deploy/ftb-settings.example and frontend/yarn-lockfile.txt; Dockerfile + docs updated
+
+## Iteration 10 (Dec 2026)
+- Household name (create, show on dashboard, rename in Edit)
+- Past weeks without a saved budget snapshot show $0 budget (week view + history)
